@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Branch Fixer</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- xlsx-js-style = SheetJS + cell styles (needed for Excel borders / centering) -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <style>
 :root{
   color-scheme:light dark;
@@ -86,6 +87,11 @@ tr.changed td{color:var(--ok);font-weight:600}
 td s{color:var(--warn);font-weight:400;margin-right:6px}
 td.unk{color:var(--bad)}
 .msg{color:var(--muted);text-align:center;padding:20px}
+.tog{display:inline-flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;padding:10px 16px;border-radius:14px;box-shadow:6px 6px 12px var(--dark),-6px -6px 12px var(--light)}
+.tog:has(input:checked){color:var(--accent);box-shadow:inset 4px 4px 8px var(--dark),inset -4px -4px 8px var(--light)}
+table.bord{border-collapse:collapse;border-spacing:0}
+table.bord td,table.bord th{border:1px solid var(--muted)}
+table.ctr td,table.ctr th{text-align:center}
 .hidden{display:none !important}
 @media(max-width:640px){.stats{gap:10px}.stat b{font-size:1.4rem}}
 </style>
@@ -121,6 +127,8 @@ td.unk{color:var(--bad)}
       <button id="dlC">Download CSV</button>
       <button id="dlT">Download text</button>
       <select id="sheetSel" class="hidden" aria-label="Sheet"></select>
+      <label class="tog"><input type="checkbox" id="optBorder"> Borders</label>
+      <label class="tog"><input type="checkbox" id="optCenter"> Center all</label>
     </div>
     <div class="pressed tablebox"><table id="tbl"></table></div>
   </div>
@@ -167,6 +175,17 @@ const fmt = v => {
   if(v instanceof Date) return v.getFullYear()+"-"+pad(v.getMonth()+1)+"-"+pad(v.getDate());
   return v;
 };
+/* text like "Sat Dec 26 2026 00:00:00 GMT+0530 (India Standard Time)" -> real date (shown yyyy-mm-dd) */
+const JSDATE = /^(?:[A-Za-z]{3}\s+)?([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})\s+\d{2}:\d{2}:\d{2}\s+GMT[+-]\d{4}/;
+function parseJsDate(t){
+  const m = JSDATE.exec(t); if(!m) return null;
+  const mi = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1].toLowerCase());
+  if(mi < 0 || mi % 3) return null;
+  return new Date(+m[3], mi / 3, +m[2]);
+}
+/* header cell -> text. Date headers (real or long "Sat Dec 26 2026 ... GMT+0530") shown as yyyy-mm-dd */
+const isDateCell = v => v instanceof Date || (typeof v === "string" && !!parseJsDate(v.trim()));
+function hdrText(v){ return isDateCell(v) ? "" : String(v).trim(); }
 const colName = i => { let s = "", n = i + 1; while(n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
 function buildMap(branches){
@@ -246,7 +265,8 @@ function analyze(rows, MAP){
   const width = Math.max(1, ...rows.map(r => r.length));
   const hRow = findHeader(rows, width, MAP), start = hRow + 1;
   const cols = Array.from({length:width}, (_,i) => ({
-    i, hdr: hRow >= 0 && rows[hRow][i] !== undefined ? String(rows[hRow][i]).trim() : "",
+    i, hdr: hRow >= 0 && rows[hRow][i] !== undefined ? hdrText(rows[hRow][i]) : "",
+    hdrDate: hRow >= 0 && isDateCell(rows[hRow][i]),
     branch:0, fix:0, unk:0, cur:0, dec:0, whole:0, pct:0, txt:0, maxDec:0, branchCol:false
   }));
   const decLen = n => Math.min(10, (String(n).split(".")[1] || "").replace(/e.*/i,"").length);
@@ -262,6 +282,7 @@ function analyze(rows, MAP){
         continue;
       }
       const t = String(v).trim(); if(!t) continue;
+      if(parseJsDate(t)) continue;
       const hit = lookup(MAP, t);
       if(hit){ c.branch++; if(hit !== t) c.fix++; continue; }
       const p = parseNum(t, true);
@@ -307,7 +328,7 @@ function transform(rows, MAP, cfgs, an){
     for(let i=0;i<width;i++){
       const v = row[i] === undefined ? "" : row[i];
       const cfg = cfgs[i] || {mode:"keep", dec:0, sym:false};
-      if(ri < an.start){ out.push({v, s:"other"}); continue; }
+      if(ri < an.start){ out.push({v: isDateCell(v) ? "" : v, s:"other"}); continue; }
       if(v && typeof v === "object" && "keep" in v){ out.push({v:v.keep, z:v.z, s:"other"}); continue; }
       if(typeof v === "number"){
         if(cfg.mode === "keep"){ out.push({v, s:"other"}); continue; }
@@ -322,6 +343,8 @@ function transform(rows, MAP, cfgs, an){
       }
       const t = typeof v === "string" ? v.trim() : "";
       if(!t){ out.push({v, s:"other"}); continue; }
+      const dt = parseJsDate(t);
+      if(dt){ out.push({v:dt, s:"other"}); continue; }
       const hit = lookup(MAP, t);
       if(hit){
         found.add(hit);
@@ -346,6 +369,29 @@ function transform(rows, MAP, cfgs, an){
   });
   return {cells, width, k, unk:[...unkMap.entries()], found:[...found]};
 }
+
+/* ascending sort of data rows (header / title rows stay on top).
+   list = column indexes: first is main sort column, rest break ties.
+   Uses the CORRECTED branch name. Natural order: "Tuticorin-2" before "Tuticorin-10".
+   Rows with an empty branch cell go to the bottom (totals, blanks). Stable. */
+const collator = new Intl.Collator(undefined, {numeric:true, sensitivity:"base"});
+function applySort(o, an, list){
+  if(!list.length) return;
+  const head = o.cells.slice(0, an.start), body = o.cells.slice(an.start);
+  const k = (r, i) => { const c = r[i]; return c && typeof c.v === "string" ? c.v.trim() : ""; };
+  body.sort((x, y) => {
+    for(const i of list){
+      const p = k(x, i), q = k(y, i);
+      if(!p && !q) continue;
+      if(!p) return 1;
+      if(!q) return -1;
+      const d = collator.compare(p, q);
+      if(d) return d;
+    }
+    return 0;
+  });
+  o.cells = head.concat(body);
+}
 /*ENDCORE*/
 
 const MAP = buildMap(DEFAULTS);
@@ -355,6 +401,7 @@ let sheets = [];   /* [{name, rows}] */
 let an = [];       /* analysis per sheet */
 let cfgs = [];     /* column settings per sheet */
 let outs = [];     /* transform results per sheet */
+let sortSet = [];  /* per sheet: Set of branch column indexes sorted A-Z (left column = main, others break ties) */
 let active = 0;
 
 const $ = id => document.getElementById(id);
@@ -403,6 +450,8 @@ function afterLoad(){
   active = 0;
   an = sheets.map(s => analyze(s.rows, MAP));
   cfgs = an.map(a => a.cols.map(defaultCfg));
+  /* default: sort A-Z by the first branch column of each sheet */
+  sortSet = an.map(a => { const b = a.cols.find(c => c.branchCol); return new Set(b ? [b.i] : []); });
   const sel = $("sheetSel");
   sel.innerHTML = sheets.map((s,i) => `<option value="${i}">${esc(s.name)}</option>`).join("");
   sel.value = 0;
@@ -434,7 +483,14 @@ function sampleFor(i){
 }
 function drawPop(){
   const i = selCol, c = an[active].cols[i], g = cfgs[active][i];
-  let h = `<h3>${esc(c.hdr || "Column " + colName(i))}</h3>`;
+  let h = `<h3>${esc(c.hdrDate ? "" : (c.hdr || "Column " + colName(i)))}</h3>`;
+  if(c.branchCol){
+    const on = sortSet[active].has(i);
+    h += `<div class="opts"><button type="button" data-s="on" aria-pressed="${on}">Sort A → Z<small>Ascending branch names</small></button>` +
+         `<button type="button" data-s="off" aria-pressed="${!on}">No sort</button></div>`;
+    if(an[active].cols.filter(x => x.branchCol).length > 1)
+      h += `<div class="prow"><button type="button" class="sm" id="pSortAll">Apply to all branch columns</button></div>`;
+  }
   if(c.numeric){
     h += `<div class="opts">` + MODES.map(([v,t]) => `<button type="button" data-m="${v}" aria-pressed="${g.mode===v}">${t}</button>`).join("") + `</div>`;
     if(g.mode !== "keep"){
@@ -476,6 +532,12 @@ pop.addEventListener("click", e => {
   const b = e.target.closest("button"); if(!b) return;
   const g = cfgs[active][selCol], c = an[active].cols[selCol];
   if(b.id === "pClose"){ closePop(); return; }
+  if(b.dataset.s){ b.dataset.s === "on" ? sortSet[active].add(selCol) : sortSet[active].delete(selCol); drawPop(); refresh(); return; }
+  if(b.id === "pSortAll"){
+    const on = sortSet[active].has(selCol);
+    an[active].cols.forEach(col => { if(col.branchCol) on ? sortSet[active].add(col.i) : sortSet[active].delete(col.i); });
+    drawPop(); refresh(); return;
+  }
   if(b.dataset.m){
     const prev = g.mode; g.mode = b.dataset.m;
     if(g.mode === "plain" && prev !== "plain") g.dec = Math.min(c.maxDec, 2);
@@ -499,6 +561,8 @@ addEventListener("scroll", reflow); addEventListener("resize", reflow);
 function refresh(){
   if(!sheets.length) return;
   outs = sheets.map((s,i) => transform(s.rows, MAP, cfgs[i], an[i]));
+  /* sort A-Z by ticked branch columns; leftmost = main, next ones break ties */
+  outs.forEach((o,i) => applySort(o, an[i], [...sortSet[i]].sort((a,b) => a - b)));
   const tot = {fixed:0, ok:0, unk:0, round:0, cur:0, conv:0};
   outs.forEach(o => { for(const x in tot) tot[x] += o.k[x]; });
   $("nChanged").textContent = tot.fixed;
@@ -530,12 +594,16 @@ function refresh(){
 }
 
 const shown = c => c.txt !== undefined ? c.txt : fmt(c.v);
+$("optBorder").onchange = $("optCenter").onchange = () => { if(outs.length) render(); };
 function render(){
+  $("tbl").classList.toggle("bord", $("optBorder").checked);
+  $("tbl").classList.toggle("ctr", $("optCenter").checked);
   const o = outs[active], a = an[active], cf = cfgs[active];
   if(!o || o.cells.length <= a.start){ $("tbl").innerHTML = '<tr><td class="msg">This sheet is empty.</td></tr>'; return; }
   let h = "<tr>" + Array.from({length:o.width}, (_,i) => {
-    const col = a.cols[i], b = badge(cf[i]), name = col.hdr || colName(i);
-    if(!col.numeric) return `<th><span class="thp">${esc(name)}</span></th>`;
+    const col = a.cols[i], name = col.hdrDate ? "" : (col.hdr || colName(i));
+    const b = col.branchCol && sortSet[active].has(i) ? "A→Z" : (col.numeric ? badge(cf[i]) : "");
+    if(!col.numeric && !col.branchCol) return `<th><span class="thp">${esc(name)}</span></th>`;
     return `<th><button type="button" class="th${i===selCol?" on":""}${b?" cfg":""}" data-c="${i}" aria-label="${esc(name)} options"><span>${esc(name)}</span>${b ? `<i>${b}</i>` : ""}<em>▾</em></button></th>`;
   }).join("") + "</tr>";
   const rows = o.cells.slice(a.start, a.start + 500);
@@ -562,6 +630,10 @@ function toSheet(i){
     if(a){
       if(c.z && a.t === "n") a.z = c.z;
       else if(c.v instanceof Date) a.z = "yyyy-mm-dd";
+      const st = {};
+      if($("optCenter").checked) st.alignment = {horizontal:"center", vertical:"center"};
+      if($("optBorder").checked){ const b = {style:"thin", color:{rgb:"000000"}}; st.border = {top:b, bottom:b, left:b, right:b}; }
+      if(st.alignment || st.border) a.s = st;
     }
     const len = String(shown(c) ?? "").length;
     widths[ci] = Math.max(widths[ci] || 8, Math.min(len + 2, 50));
