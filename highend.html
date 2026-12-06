@@ -134,8 +134,8 @@ nav a:active,nav a.active{color:var(--p);box-shadow:var(--inset-s);transform:non
 .pretab:hover{color:var(--p);transform:translateY(-2px)}
 .pretab.active{color:var(--p);box-shadow:var(--inset-s);transform:none}
 .prebody{overflow:auto;max-height:480px;margin:0 22px 22px;border-radius:var(--rs);box-shadow:var(--inset);background:var(--bg2);padding:10px}
-.xt{border-collapse:separate;border-spacing:0;font-family:'JetBrains Mono',monospace;font-size:11px;width:100%;border-radius:10px;overflow:hidden}
-.xt td{border:1px solid #bbb;padding:4px 10px;white-space:nowrap;text-align:center;min-width:60px}
+.xt{border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:11px;width:100%;border:2px solid #000}
+.xt td{border:1px solid #000;padding:4px 10px;white-space:nowrap;text-align:center;min-width:60px}
 .xt td.xl{text-align:left;min-width:140px}
 .xt tr.xtitle td{background:#FF0000;color:#fff;font-weight:700;font-size:12px;text-align:center}
 .xt tr.xhdr td{background:#FF0000;color:#fff;font-weight:700}
@@ -431,8 +431,10 @@ function generateReport(){
   const usedNames=new Set();
 
   const RED_ARGB='FFFF0000',WHITE_ARGB='FFFFFFFF';
-  const BORDER_CLR='FFAAAAAA';
+  /* TABLE BORDER: black thin lines on every cell + medium black frame around the whole table */
+  const BORDER_CLR='FF000000';
   const thinBorder={top:{style:'thin',color:{argb:BORDER_CLR}},bottom:{style:'thin',color:{argb:BORDER_CLR}},left:{style:'thin',color:{argb:BORDER_CLR}},right:{style:'thin',color:{argb:BORDER_CLR}}};
+  const medSide={style:'medium',color:{argb:BORDER_CLR}};
   const REDTXT_ARGB='FFFF0000';
 
   function applyRedBoldStyle(cell){cell.font={name:'Calibri',size:11,bold:true,color:{argb:REDTXT_ARGB}};cell.border=thinBorder;cell.alignment={horizontal:'center',vertical:'middle'}}
@@ -496,7 +498,6 @@ function generateReport(){
     const nc=subHeaders.length+1;
     const xws=outWb.addWorksheet(prod.sheet);
 
-    xws.mergeCells(1,1,1,nc);
     const titleCell=xws.getCell(1,1);
     titleCell.value=prod.label;
     applyHeader(titleCell,'center');
@@ -597,6 +598,29 @@ function generateReport(){
       exRow++;
     }
 
+    /* medium black frame around the whole table (title row to last data row, all columns) */
+    const lastRow=exRow-1;
+    for(let r=1;r<=lastRow;r++){
+      for(let c=1;c<=nc;c++){
+        const cell=xws.getCell(r,c);
+        const b={...(cell.border||thinBorder)};
+        if(r===1)b.top=medSide;
+        if(r===lastRow)b.bottom=medSide;
+        if(c===1)b.left=medSide;
+        if(c===nc)b.right=medSide;
+        cell.border=b;
+      }
+    }
+
+    /* merge title LAST and without copying style, so every cell keeps its own border (no lost lines) */
+    if(typeof xws.mergeCellsWithoutStyle==='function')xws.mergeCellsWithoutStyle(1,1,1,nc);
+    else xws.mergeCells(1,1,1,nc);
+    /* re-apply borders on title row cells in case merge touched them */
+    for(let c=1;c<=nc;c++){
+      const tc=xws.getCell(1,c);
+      tc.border={top:medSide,bottom:thinBorder.bottom,left:c===1?medSide:thinBorder.left,right:c===nc?medSide:thinBorder.right};
+    }
+
     xws.getColumn(1).width=28;
     for(let c=2;c<=nc;c++)xws.getColumn(c).width=14;
 
@@ -621,7 +645,7 @@ function generateReport(){
     document.getElementById('kSt').style.color='var(--ok)';
     setLogStatus('Complete — '+totalSheets+' sheets ready','done');
     document.getElementById('dlT').textContent=totalSheets+' sheets built, '+totalRed+' red-flagged';
-    document.getElementById('dlM').textContent='Borders · Red headers · Center · Ach% desc · Region data included';
+    document.getElementById('dlM').textContent='Table borders · Red headers · Center · Ach% desc · Region data included';
     document.getElementById('dlF').textContent=outFile;
     document.getElementById('dlSec').classList.add('show');
 
