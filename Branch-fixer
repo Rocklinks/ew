@@ -1,0 +1,1879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- SECURITY: no network except the one pinned library; no forms, frames, plugins or base-tag tricks.
+     'unsafe-inline' is kept so you can still edit the inline BRANCH LIST below without re-hashing. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Fixer</title>
+<!-- xlsx-js-style = SheetJS + cell styles (needed for Excel borders / centering) -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" integrity="sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#e3e8ef; --light:#ffffff; --dark:#b8c0cf; --text:#3b4457; --muted:#7a8499;
+  --ok:#2f9e6e; --warn:#d9822b; --accent:#4f6bed; --bad:#d64c5a;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;padding:32px 16px}
+.wrap{max-width:960px;margin:0 auto}
+h1{font-size:1.7rem;margin:0 0 6px;font-weight:700}
+p.sub{margin:0 0 28px;color:var(--muted)}
+.raised{background:var(--bg);border-radius:22px;box-shadow:9px 9px 18px var(--dark),-9px -9px 18px var(--light)}
+.pressed{background:var(--bg);border-radius:16px;box-shadow:inset 6px 6px 12px var(--dark),inset -6px -6px 12px var(--light)}
+.drop{padding:36px 20px;text-align:center;cursor:pointer;margin-bottom:26px;transition:box-shadow .2s}
+.drop.over{box-shadow:inset 6px 6px 12px var(--dark),inset -6px -6px 12px var(--light)}
+.drop:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.drop .ico{width:64px;height:64px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;font-size:28px;color:var(--accent)}
+.drop strong{display:block;font-size:1.05rem;word-break:break-all}
+.drop span{color:var(--muted);font-size:.9rem}
+input[type=file]{display:none}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:18px;margin-bottom:26px}
+.stat{padding:16px;text-align:center}
+.stat b{display:block;font-size:1.7rem}
+.stat small{color:var(--muted)}
+.stat.c b,.stat.r b{color:var(--ok)} .stat.o b,.stat.m b,.stat.l b{color:var(--accent)} .stat.u b{color:var(--warn)} .stat.f b{color:var(--accent)} .stat.b b{color:var(--bad)}
+
+.allok{color:var(--ok);font-weight:700;font-size:1.2rem;text-align:center;padding:18px;margin-bottom:26px}
+.hint{color:var(--muted);font-size:.9rem;margin:0 0 12px;padding:0 4px}
+.hint b{color:var(--accent)}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:.9rem;cursor:pointer}
+.fxbox{padding:14px 18px;margin-bottom:22px}
+.fxbox p{margin:6px 0 10px;color:var(--muted);font-size:.9rem}
+button.th{padding:5px 10px;border-radius:10px;font-size:.85rem;font-weight:700;color:var(--muted);box-shadow:none;display:inline-flex;gap:6px;align-items:center;max-width:190px}
+button.th:hover{color:var(--text);box-shadow:3px 3px 6px var(--dark),-3px -3px 6px var(--light)}
+button.th span{color:var(--text)}
+button.th span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+button.th i{font-style:normal;font-size:.72rem;color:var(--accent);padding:1px 7px;border-radius:8px;box-shadow:inset 2px 2px 4px var(--dark),inset -2px -2px 4px var(--light)}
+button.th em{font-style:normal;font-size:.7rem}
+button.th.cfg span,button.th.on span{color:var(--accent)}
+button.th.on{box-shadow:inset 3px 3px 6px var(--dark),inset -3px -3px 6px var(--light)}
+.thp{font-size:.85rem;font-weight:700;color:var(--muted);padding:5px 10px;display:inline-block}
+td.selc{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.pop{position:fixed;z-index:50;width:310px;max-width:calc(100vw - 16px);padding:16px;background:var(--bg);border-radius:18px;box-shadow:9px 9px 18px var(--dark),-9px -9px 18px var(--light),0 0 0 1px var(--dark)}
+.pop h3{margin:0 0 4px;font-size:1rem;word-break:break-word}
+.pop .pn{color:var(--muted);font-size:.88rem;margin:10px 0}
+.opts{display:grid;gap:8px;margin:10px 0}
+.opts:empty{display:none}
+.opts button{text-align:left;padding:9px 12px;font-size:.9rem;border-radius:12px;box-shadow:4px 4px 8px var(--dark),-4px -4px 8px var(--light);display:flex;flex-direction:column;gap:1px}
+.opts button small{font-weight:500;color:var(--muted);font-size:.74rem}
+.opts button[aria-pressed=true],.dseg button[aria-pressed=true]{color:var(--accent);box-shadow:inset 4px 4px 8px var(--dark),inset -4px -4px 8px var(--light)}
+.lbl{font-size:.78rem;color:var(--muted);margin:6px 0 4px}
+.dseg{display:flex;gap:8px}
+.dseg button{flex:1;padding:7px 0;font-size:.88rem;border-radius:10px;box-shadow:4px 4px 8px var(--dark),-4px -4px 8px var(--light)}
+.symrow{display:flex;align-items:center;gap:8px;font-size:.88rem;margin:12px 0 4px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+.ex{margin:10px 0 4px;font-size:.85rem;color:var(--muted);word-break:break-all}
+.ex b{color:var(--ok)}
+.prow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.btns{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:22px;align-items:center}
+button,select{font:inherit;font-weight:700;color:var(--text);background:var(--bg);border:0;border-radius:14px;padding:12px 22px;cursor:pointer;box-shadow:6px 6px 12px var(--dark),-6px -6px 12px var(--light);transition:box-shadow .15s}
+select{padding:11px 16px}
+button:active{box-shadow:inset 4px 4px 8px var(--dark),inset -4px -4px 8px var(--light)}
+button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button.primary{color:var(--accent)}
+button.sm{padding:8px 14px;border-radius:10px;font-size:.85rem;box-shadow:4px 4px 8px var(--dark),-4px -4px 8px var(--light)}
+
+.unk{padding:14px 18px;margin-bottom:22px}
+.unk b{color:var(--bad);font-size:.92rem}
+.unk .chips{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+.unk .chips span{font-size:.82rem;padding:4px 10px;border-radius:10px;color:var(--bad);box-shadow:3px 3px 6px var(--dark),-3px -3px 6px var(--light)}
+
+.tablebox{padding:0;overflow:auto;max-height:600px;background:#fff;color:#000;border:1px solid #bfbfbf;border-radius:10px;color-scheme:light}
+/* ---- EXCEL LOOK: always white, like Excel ---- */
+#tbl{border-collapse:collapse;border-spacing:0;table-layout:fixed;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:14.67px;color:#000;background:#fff}
+#tbl td,#tbl th{padding:0 3px;height:20px;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:clip;border:1px solid #e1e1e1;vertical-align:bottom;text-align:left;position:relative;background-clip:padding-box}
+#tbl td.nm{text-align:right}
+#tbl td.wr{white-space:pre-wrap;word-break:break-word}
+#tbl td.sp{overflow:visible}
+#tbl tr.ctl th{position:sticky;top:0;z-index:3;background:#f3f3f3;color:#333;border:1px solid #c6c6c6;font-weight:600;text-align:center;vertical-align:middle;height:26px;padding:0 2px}
+#tbl td.rn,#tbl th.rn{position:sticky;left:0;z-index:2;background:#f3f3f3;color:#555;border:1px solid #c6c6c6;text-align:center;vertical-align:middle;font-size:12px;font-weight:400;padding:0}
+#tbl th.rn{z-index:4}
+#tbl .thp{font-size:.8rem;font-weight:600;color:#555;padding:0 4px;display:block;overflow:hidden;text-overflow:ellipsis}
+#tbl button.th{background:transparent;box-shadow:none;color:#1f1f1f;font-size:.8rem;font-weight:600;padding:3px 6px;border-radius:5px;max-width:100%;width:100%;justify-content:center}
+#tbl button.th:hover{background:#e3e3e3;box-shadow:none;color:#000}
+#tbl button.th span{color:inherit;max-width:none;flex:0 1 auto;min-width:0}
+#tbl button.th.cfg span,#tbl button.th.on span{color:#1a5fb4}
+#tbl button.th.on{background:#d6e4f7;box-shadow:none}
+#tbl button.th i{color:#1a5fb4;background:#fff;box-shadow:none;border:1px solid #b7c9e6;flex:none}
+#tbl td.selc{box-shadow:inset 0 0 0 9999px rgba(26,95,180,.09)}
+#tbl.hl td.chg{background-image:linear-gradient(rgba(47,158,110,.22),rgba(47,158,110,.22))}
+#tbl.hl td.ubr{background-image:linear-gradient(rgba(214,76,90,.22),rgba(214,76,90,.22))}
+#tbl.hl td s{color:#b45f06;margin-right:6px;font-weight:400}
+/* FIX: !important so options beat the inline Excel cell styles */
+#tbl.bord td:not(.rn):not(.msg){border:1px solid #000 !important}
+#tbl.ctr td:not(.rn):not(.msg){text-align:center !important;vertical-align:middle !important}
+.msg{color:#777;text-align:center;padding:20px}
+.nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+.nav h2{margin:0;font-size:1.15rem;flex:1;min-width:140px;word-break:break-word}
+.secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px;margin-bottom:26px}
+.secbtn{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:24px;border-radius:22px;box-shadow:9px 9px 18px var(--dark),-9px -9px 18px var(--light)}
+.secbtn b{font-size:1.2rem}
+.secbtn small{color:var(--muted);font-weight:500;font-size:.88rem;line-height:1.45}
+.secbtn .num{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--accent);box-shadow:inset 4px 4px 8px var(--dark),inset -4px -4px 8px var(--light)}
+.secbtn:disabled{opacity:.5;cursor:not-allowed}
+#ctx .ch{font-weight:700;font-size:.92rem;margin-bottom:6px}
+#result.mode-fr .bfonly{display:none !important}
+#result:not(.mode-fr) .fronly{display:none !important}
+#tbl td.fxk::before{content:"";position:absolute;left:0;bottom:0;border-style:solid;border-width:7px 0 0 7px;border-color:transparent transparent transparent #1a5fb4}
+#tbl td.cur{outline:2px solid #1a7f37;outline-offset:-2px;z-index:1}
+#tbl td.edt{background-image:linear-gradient(rgba(255,214,0,.38),rgba(255,214,0,.38)) !important}
+#tbl td input.ed{position:absolute;inset:0;width:100%;height:100%;border:2px solid #1a7f37;font:inherit;padding:0 3px;margin:0;background:#fff;color:#000;outline:0;z-index:5}
+.editbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px;margin-bottom:14px}
+.editbar span{flex:1;min-width:200px;color:var(--muted);font-size:.88rem}
+.editbar b{color:var(--warn)}
+.editbar button:disabled{opacity:.45;cursor:not-allowed}
+.tog select{padding:6px 10px;border-radius:10px;font-size:.85rem}
+#tbl.nob td:not(.rn):not(.msg){border:1px solid #e1e1e1 !important}
+#tbl.lft td:not(.rn):not(.msg){text-align:left !important}
+.mgbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.mgadd{width:46px;height:46px;padding:0;border-radius:50%;display:grid;place-items:center;font-size:28px;line-height:1;color:#fff;background:linear-gradient(135deg,var(--accent),#8e5bd9);box-shadow:5px 5px 10px var(--dark),-5px -5px 10px var(--light)}
+.mgadd:active{box-shadow:inset 3px 3px 6px rgba(0,0,0,.35)}
+.mgf{padding:12px 16px;margin-bottom:14px}
+.mgf .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mgf .top b{flex:1;min-width:120px;word-break:break-all}
+.mgf input[type=color]{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;overflow:hidden}
+.mgf input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.mgf input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.mgf .blk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.mgf .blk input[type=text]{font:inherit;font-weight:700;padding:6px 10px;border-radius:10px;border:0;background:var(--bg);color:var(--text);width:150px;box-shadow:inset 3px 3px 6px var(--dark),inset -3px -3px 6px var(--light)}
+.mgf .blk small{color:var(--muted)}
+#tblM{border-collapse:collapse;table-layout:fixed;font-family:Calibri,Carlito,Arial,sans-serif;font-size:14.67px;color:#000;background:#fff}
+#tblM td,#tblM th{border:1px solid #e1e1e1;padding:2px 6px;white-space:nowrap;height:20px}
+#tblM th{background:#f3f3f3;color:#555;font-weight:600;font-size:12px;position:sticky;top:0;z-index:2;border-color:#c6c6c6}
+#tblM td.rn{background:#f3f3f3;color:#555;text-align:center;font-size:12px;position:sticky;left:0;border-color:#c6c6c6}
+#tblM td.nm{text-align:right}
+#tbl td.tot{font-weight:700}
+.hidden{display:none !important}
+@media(max-width:640px){.stats{gap:10px}.stat b{font-size:1.4rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fixer</h1>
+
+  <div class="raised drop" id="drop" tabindex="0" role="button" aria-label="Upload file">
+    <div class="pressed ico">⇪</div>
+    <strong id="dropTitle">Drop file here or click to choose</strong>
+    <span>.xlsx · .xls · .csv · .txt</span>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt">
+  </div>
+
+  <div class="btns" style="margin:-8px 0 22px">
+    <button type="button" class="sm" id="goMgOnly">Merger only (skip Branch Fix)</button>
+    <button type="button" class="sm" id="goFrOnly">Formula Remover only (skip Branch Fix)</button>
+  </div>
+  <div id="secs" class="hidden">
+    <p class="hint">File ready: <b id="secFile"></b>. Choose a section:</p>
+    <div class="secgrid">
+      <button type="button" class="raised secbtn" id="goBf"><span class="num">1</span><b>Branch Fix</b>
+        <small>Fix branch names, sort A→Z, currency / lakh / crore. "Keep formulas intact" ticked = formulas stay; untick = removed automatically.</small></button>
+      <button type="button" class="raised secbtn" id="goMg"><span class="num">2</span><b>Merger</b>
+        <small>Takes the Branch Fix data, lets you add more Excel files (branch · target · sales, groups like OVEN) and puts everything in one sheet.</small></button>
+      <button type="button" class="raised secbtn" id="goFr"><span class="num">3</span><b>Formula Remover</b>
+        <small>Remove formulas column by column (click a column or right-click). Continue with the Branch Fix file or upload a new Excel.</small></button>
+    </div>
+  </div>
+
+  <div id="frPick" class="hidden">
+    <div class="nav"><button type="button" class="sm" id="frBack">← Sections</button><h2>3 · Formula Remover</h2></div>
+    <div class="secgrid">
+      <button type="button" class="raised secbtn" id="frCont"><b>Continue with Branch Fix file</b>
+        <small id="frContSub">The file you already edited in Branch Fix (names fixed, sorted).</small></button>
+      <button type="button" class="raised secbtn" id="frUp"><b>Upload a new Excel</b>
+        <small>Any Excel file. Only formulas are touched, nothing else is changed.</small></button>
+    </div>
+    <input type="file" id="fileFr" accept=".xlsx,.xls,.csv,.txt">
+  </div>
+
+  <div id="mgPick" class="hidden">
+    <div class="nav"><button type="button" class="sm" id="mgPickBack">← Sections</button><h2>2 · Merger · Start from?</h2></div>
+    <div class="secgrid">
+      <button type="button" class="raised secbtn" id="mgUse"><span class="num">1</span><b>Use Branch Fix data</b>
+        <small id="mgUseSub">Fixed names, sorted, your edits. Added Excel files go beside it.</small></button>
+      <button type="button" class="raised secbtn" id="mgFresh"><span class="num">+</span><b>Start fresh</b>
+        <small>Don't pass anything. Only the Excel files you add are merged (one Branch column + their blocks).</small></button>
+    </div>
+  </div>
+
+  <div id="mgView" class="hidden">
+    <div class="nav"><button type="button" class="sm" id="mgBack">← Sections</button><h2 id="mgTitle">2 · Merger</h2></div>
+    <p class="hint" id="mgBase"></p>
+    <div class="mgbar">
+      <button type="button" class="mgadd" id="mgAdd" title="Add Excel files" aria-label="Add Excel files">+</button>
+      <span class="hint" style="margin:0">Add Excel (branch · target · sales). You can add many.</span>
+      <label class="tog">Empty columns between <select id="mgGap"><option>1</option><option>2</option><option>3</option></select></label>
+      <label class="tog" title="Untick = merge only the files you add"><input type="checkbox" id="mgUseBase" checked> Include Branch Fix data</label>
+      <label class="tog"><input type="checkbox" id="mgBorder"> Borders</label>
+      <input type="file" id="fileMg" accept=".xlsx,.xls,.csv,.txt" multiple>
+    </div>
+    <div id="mgList"></div>
+    <div class="pressed unk hidden" id="mgMiss"><b>Not in Branch Fix data (added at the bottom):</b><div class="chips" id="mgMissList"></div></div>
+    <div class="btns"><button class="primary" id="mgX">Download Excel</button><button id="mgC">Download CSV</button></div>
+    <div class="pressed tablebox"><table id="tblM"></table></div>
+  </div>
+
+  <div id="result" class="hidden">
+    <div class="nav">
+      <button type="button" class="sm" id="navBack">← Sections</button>
+      <h2 id="navTitle"></h2>
+      <button type="button" class="sm bfonly" id="navMerge">Merger →</button>
+      <button type="button" class="sm bfonly" id="navNext">Formula Remover →</button>
+    </div>
+
+    <div class="raised allok hidden" id="allOk"></div>
+    <div class="stats" id="stats">
+      <div class="raised stat c" data-k="c"><b id="nChanged">0</b><small>Branch fixed</small></div>
+      <div class="raised stat o" data-k="o"><b id="nOk">0</b><small>Branch correct</small></div>
+      <div class="raised stat u" data-k="u"><b id="nUnk">0</b><small>Not found</small></div>
+      <div class="raised stat m" data-k="m"><b id="nCur">0</b><small>Currency cleaned</small></div>
+      <div class="raised stat l" data-k="l"><b id="nConv">0</b><small>Lakh / Crore</small></div>
+      <div class="raised stat r" data-k="r"><b id="nRound">0</b><small>Rounded</small></div>
+      <div class="raised stat f" data-k="f"><b id="nFx">0</b><small>Formulas removed</small></div>
+      <div class="raised stat b" data-k="b"><b id="nBad">0</b><small>Unsafe formulas blocked</small></div>
+    </div>
+
+    <div class="pressed fxbox hidden" id="regBox" role="region" aria-label="Region section">
+      <b>Region section</b>
+      <p id="regInfo"></p>
+      <div class="btns">
+        <label class="tog"><input type="checkbox" id="regSort"> Sort Region A→Z</label>
+        <label class="tog" title="Untick = Region formulas become plain values"><input type="checkbox" id="regKeepFx" checked> Keep formulas intact (Region)</label>
+      </div>
+    </div>
+
+    <div class="pressed unk hidden" id="unkBox"><b>Branch names not found in list:</b><div class="chips" id="unkList"></div></div>
+
+    <div class="btns">
+      <button type="button" class="sm fronly" id="frAll">Remove ALL formulas</button>
+      <button type="button" class="sm fronly" id="frNone">Keep all formulas</button>
+      <label class="tog bfonly" title="If the sheet has no Total row, add one under the last branch (SUM formulas; % = sales ÷ target)"><input type="checkbox" id="optTotal" checked> Add Total row if missing</label>
+      <label class="tog bfonly" title="Untick = all formulas become plain values"><input type="checkbox" id="optKeepFx" checked> Keep formulas intact (Branch)</label>
+      <button class="primary" id="dlX">Download Excel</button>
+      <button id="dlC">Download CSV</button>
+      <button id="dlT">Download text</button>
+      <select id="sheetSel" class="hidden" aria-label="Sheet"></select>
+      <label class="tog">Borders <select id="optBorder"><option value="keep">As in Excel</option><option value="all">All borders</option><option value="none">No borders</option></select></label>
+      <label class="tog bfonly"><input type="checkbox" id="optChg"> Highlight changes</label>
+      <label class="tog">Align <select id="optCenter"><option value="keep">As in Excel</option><option value="center">Center all</option><option value="left">Left</option></select></label>
+    </div>
+    <div class="pressed editbar" id="editBar"><span id="editInfo"></span>
+      <button type="button" class="sm primary" id="edSave" disabled>💾 Save edits</button>
+      <button type="button" class="sm" id="edDrop" disabled>Discard</button></div>
+    <div class="pressed tablebox"><table id="tbl"></table></div>
+  </div>
+
+</div>
+<div class="pop hidden" id="pop" role="dialog" aria-label="Column options"></div>
+<div class="pop hidden" id="ctx" role="menu" aria-label="Formula Remover"></div>
+
+<script>
+/* ===================================================================
+   BRANCH LIST. To add a new branch, add one line here:
+   ["CODE","Correct Name","Wrong Name (or leave empty)"],
+   Matching ignores CASE, spaces, dashes and symbols.
+   =================================================================== */
+const DEFAULTS = [
+["APK1","Aruppukottai","Aruppukottai 1"],["APK2","Aruppukottai -2",""],["ARM1","Anjugramam-1","Anjugramam"],
+["ASM1","Ambasamudram-1","Ambasamudram"],["COL1","Colachel-1","Colachel"],["ERL2","Eral-2","Eral"],
+["KGL1","Karungal-1","Karungal"],["KSM1","Kulasekharam-1","Kulasekharam"],["KVT1","Kovilpatti",""],
+["KYR1","Kayathar-1","Kayathar"],["MAR1","Marthandam",""],["MMT1","Monday Market",""],
+["NGR1","Nagercoil",""],["PDI1","Puliyankudi-1","Puliyankudi"],["PKD1","Paramakudi",""],
+["RND1","Ramnad","Ramnad 1"],["RND2","Ramnad-2","Ramnad 2"],["RPM1","Rajapalayam",""],
+["SDI1","Surandai-1","Surandai"],["SGT1","Sengottai-1","Sengottai"],["SKD1","Sayalkudi-1","Sayalkudi"],
+["SNL1","Sankarankovil-1","Sankarankovil"],["STU2","Sattur-2","Sattur"],["SVK1","Sivakasi",""],
+["TCN1","Thiruchendur-1","Thiruchendur"],["TKS1","Thenkasi","Tenkasi"],["TKS2","Thenkasi-2","Tenkasi 2"],
+["TKY1","Thuckalay-1","Thuckalay"],["TUT1","Tuticorin-1","Tuticorin 1"],["TUT2","Tuticorin-2","Tuticorin 2"],
+["TVL1","Tirunelveli-1","Tirunelveli"],["TYI1","Thisayanvilai-1","Thisaiyavilai"],["UDN1","Udankudi",""],
+["VKM1","Villathikullam",""],["VLY1","Valliyur-1","Valliyur"],["KLD1","Kalakadu-1","Kalakadu"],["VNR1","Virudhunagar","Virudhunagar 1"],
+["VNR2","Virudhunagar-2","Virudhunagar 2"]
+];
+
+/*CORE*/
+const key = s => String(s).normalize("NFKC").toLowerCase().replace(/[^a-z0-9]/g,"");
+const rnd = (n, d = 0) => {
+  if(!isFinite(n)) return n;
+  const a = Math.abs(n), s = String(a);
+  const p = Math.pow(10, d);
+  const r = /e/i.test(s) ? Math.round(a * p) / p : Number(Math.round(Number(s + "e" + d)) + "e-" + d);
+  const out = Math.sign(n) * r;
+  return out === 0 ? 0 : out;
+};
+const zf = d => d > 0 ? "0." + "0".repeat(d) : "0";
+const pad = n => String(n).padStart(2,"0");
+const fmt = v => {
+  if(v instanceof Date) return v.getFullYear()+"-"+pad(v.getMonth()+1)+"-"+pad(v.getDate());
+  return v;
+};
+const JSDATE = /^(?:[A-Za-z]{3}\s+)?([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})\s+\d{2}:\d{2}:\d{2}\s+GMT[+-]\d{4}/;
+function parseJsDate(t){
+  const m = JSDATE.exec(t); if(!m) return null;
+  const mi = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1].toLowerCase());
+  if(mi < 0 || mi % 3) return null;
+  return new Date(+m[3], mi / 3, +m[2]);
+}
+const isDateCell = v => v instanceof Date || (typeof v === "string" && !!parseJsDate(v.trim()));
+function hdrText(v){ return isDateCell(v) ? "" : String(v).trim(); }
+const MAX_ROWS = 200000, MAX_COLS = 500, MAX_BYTES = 25 * 1024 * 1024, MAX_SHEETS = 100;
+/* formulas that can reach out of the file (web calls, DDE, shell) - always removed for safety */
+const RISKY_FX = /\b(?:WEBSERVICE|HYPERLINK|CALL|REGISTER(?:\.ID)?|EXEC|FILTERXML|RTD|SHELL|ENCODEURL)\s*\(|\w\s*\|\s*['!]/i;
+const isRegionHdr = t => /region|agm/i.test(String(t));
+const colName = i => { let s = "", n = i + 1; while(n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+
+function buildMap(branches){
+  const out = new Map();
+  branches.forEach(([c,n]) => { if(c && key(c)) out.set(key(c), n); });
+  branches.forEach(([c,n]) => { if(n && key(n) && !out.has(key(n))) out.set(key(n), n); });
+  branches.forEach(([c,n,a]) => { if(a && key(a) && !out.has(key(a))) out.set(key(a), n); });
+  return out;
+}
+const lookup = (MAP, t) => { const k = key(t); return k ? MAP.get(k) : undefined; };
+
+function parseNum(t, anyInt){
+  let x = String(t).trim(), neg = false;
+  if(!x) return null;
+  const sym = /[₹$€£,]|^[\s(\-−+]*(rs|inr)|\/-/i.test(x);
+  if(/^\(.*\)$/.test(x)){ neg = true; x = x.slice(1,-1); }
+  x = x.replace(/\s+/g,"");
+  const sign = () => { if(/^[-−]/.test(x)){ neg = !neg; x = x.slice(1); } else if(x[0] === "+") x = x.slice(1); };
+  sign();
+  x = x.replace(/^(₹|\$|€|£|rs\.?|inr)/i,"");
+  sign();
+  x = x.replace(/\/-$/,"");
+  if(x.includes(",")){
+    if(!/^\d{1,3}(,\d{2})*,\d{3}(\.\d+)?$|^\d{1,3}(,\d{3})+(\.\d+)?$/.test(x)) return null;
+    x = x.replace(/,/g,"");
+  }
+  if(!/^\d+(\.\d+)?$|^\.\d+$/.test(x)) return null;
+  if(!sym && !x.includes(".") && !anyInt) return null;
+  let n = parseFloat(x); if(neg) n = -n;
+  return {n, sym};
+}
+
+/* ===== EXCEL LOOK ===== */
+const INDEXED = ["000000","FFFFFF","FF0000","00FF00","0000FF","FFFF00","FF00FF","00FFFF","000000","FFFFFF","FF0000","00FF00","0000FF","FFFF00","FF00FF","00FFFF","800000","008000","000080","808000","800080","008080","C0C0C0","808080","9999FF","993366","FFFFCC","CCFFFF","660066","FF8080","0066CC","CCCCFF","000080","FF00FF","FFFF00","00FFFF","800080","800000","008080","0000FF","00CCFF","CCFFFF","CCFFCC","FFFF99","99CCFF","FF99CC","CC99FF","FFCC99","3366FF","33CCCC","99CC00","FFCC00","FF9900","FF6600","666699","969696","003366","339966","003300","333300","993300","993366","333399","333333"];
+const THEME_DEF = ["FFFFFF","000000","E7E6E6","44546A","4472C4","ED7D31","A5A5A5","FFC000","5B9BD5","70AD47","0563C1","954F72"];
+const BORDER_CSS = {thin:"1px solid",hair:"1px dotted",dotted:"1px dotted",dashed:"1px dashed",dashDot:"1px dashed",dashDotDot:"1px dashed",slantDashDot:"1px dashed",medium:"2px solid",mediumDashed:"2px dashed",mediumDashDot:"2px dashed",mediumDashDotDot:"2px dashed",thick:"3px solid",double:"3px double"};
+const HALIGN = {left:"left",center:"center",right:"right",justify:"justify",centerContinuous:"center",fill:"left",distributed:"center"};
+const VALIGN = {top:"top",center:"middle",bottom:"bottom",justify:"top",distributed:"middle"};
+const HX = /^[0-9A-F]{6}$/;
+const parseXml = t => new DOMParser().parseFromString(String(t).replace(/^\uFEFF/,""), "application/xml");
+function fileText(wb, path){
+  const f = wb && wb.files && (wb.files[path] || wb.files["/" + path]); if(!f) return "";
+  const c = f.content; if(typeof c === "string") return c;
+  try{ return new TextDecoder("utf-8").decode(c); }catch(e){ return ""; }
+}
+function tintHex(h, t){
+  let r = parseInt(h.slice(0,2),16)/255, g = parseInt(h.slice(2,4),16)/255, b = parseInt(h.slice(4,6),16)/255;
+  const mx = Math.max(r,g,b), mn = Math.min(r,g,b); let hh = 0, ss = 0, l = (mx + mn) / 2;
+  if(mx !== mn){
+    const d = mx - mn; ss = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+    hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh /= 6;
+  }
+  l = t < 0 ? l * (1 + t) : l * (1 - t) + t;
+  const f = (p, q, x) => { if(x < 0) x += 1; if(x > 1) x -= 1; return x < 1/6 ? p + (q - p) * 6 * x : x < 1/2 ? q : x < 2/3 ? p + (q - p) * (2/3 - x) * 6 : p; };
+  let R, G, B;
+  if(ss === 0){ R = G = B = l; } else { const q = l < .5 ? l * (1 + ss) : l + ss - l * ss, p = 2 * l - q; R = f(p,q,hh + 1/3); G = f(p,q,hh); B = f(p,q,hh - 1/3); }
+  return [R,G,B].map(x => Math.max(0, Math.min(255, Math.round(x * 255))).toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+function readTheme(txt){
+  const out = THEME_DEF.slice();
+  if(!txt) return out;
+  ["lt1","dk1","lt2","dk2","accent1","accent2","accent3","accent4","accent5","accent6","hlink","folHlink"].forEach((n, i) => {
+    const m = new RegExp("<a:" + n + ">\\s*<a:(?:srgbClr\\s+val=\"([0-9A-Fa-f]{6})\"|sysClr[^>]*lastClr=\"([0-9A-Fa-f]{6})\")").exec(txt);
+    if(m) out[i] = (m[1] || m[2]).toUpperCase();
+  });
+  return out;
+}
+function readStyles(wb){
+  try{
+    const sx = fileText(wb, "xl/styles.xml"); if(!sx) return null;
+    const theme = readTheme(fileText(wb, "xl/theme/theme1.xml"));
+    const d = parseXml(sx); if(d.getElementsByTagName("parsererror").length) return null;
+    const kids = (el, tag) => el ? Array.from(el.children).filter(k => k.localName === tag) : [];
+    const first = (el, tag) => kids(el, tag)[0] || null;
+    const att = (el, n) => el ? el.getAttribute(n) : null;
+    const color = el => {
+      if(!el) return null;
+      let h = null; const rgb = el.getAttribute("rgb");
+      if(rgb && /^[0-9a-fA-F]{6,8}$/.test(rgb)) h = rgb.slice(-6).toUpperCase();
+      else if(el.hasAttribute("theme")) h = theme[+el.getAttribute("theme")] || null;
+      else if(el.hasAttribute("indexed")) h = INDEXED[+el.getAttribute("indexed")] || null;
+      if(h && el.hasAttribute("tint")){ const t = +el.getAttribute("tint"); if(isFinite(t)) h = tintHex(h, Math.max(-1, Math.min(1, t))); }
+      return h && HX.test(h) ? h : null;
+    };
+    const flag = (el, tag) => { const k = first(el, tag); if(!k) return false; const v = k.getAttribute("val"); return !(v === "0" || v === "false" || v === "none"); };
+    const fonts = kids(d.getElementsByTagName("fonts")[0], "font").map(f => ({
+      b: flag(f,"b"), i: flag(f,"i"), u: flag(f,"u"), st: flag(f,"strike"),
+      sz: Math.max(4, Math.min(72, +att(first(f,"sz"),"val") || 11)), color: color(first(f,"color")), name: String(att(first(f,"name"),"val") || "")
+    }));
+    const fills = kids(d.getElementsByTagName("fills")[0], "fill").map(f => {
+      const pf = first(f, "patternFill");
+      return pf && pf.getAttribute("patternType") === "solid" ? color(first(pf, "fgColor")) : null;
+    });
+    const borders = kids(d.getElementsByTagName("borders")[0], "border").map(b => {
+      const o = {};
+      [["l","left","start"],["r","right","end"],["t","top"],["b","bottom"]].forEach(([k, n, n2]) => {
+        const e = first(b, n) || (n2 && first(b, n2)), stl = att(e, "style");
+        o[k] = stl && BORDER_CSS[stl] ? {st:stl, c: color(first(e, "color"))} : null;
+      });
+      return o;
+    });
+    const xfs = kids(d.getElementsByTagName("cellXfs")[0], "xf").map(x => {
+      const al = first(x, "alignment"), f = fonts[+x.getAttribute("fontId") || 0] || fonts[0] || {sz:11,name:"Calibri"};
+      const fill = fills[+x.getAttribute("fillId") || 0] || null, b = borders[+x.getAttribute("borderId") || 0] || {};
+      const h = att(al, "horizontal"), v = att(al, "vertical"), ind = +att(al, "indent") || 0;
+      return {f, fill, b, vis: !!fill || !!(b.l || b.r || b.t || b.b),
+        al: {h: HALIGN[h] ? h : "", v: VALIGN[v] ? v : "", wrap: att(al,"wrapText") === "1" || att(al,"wrapText") === "true", ind: Math.max(0, Math.min(15, ind))}};
+    });
+    if(!xfs.length) return null;
+    return {xfs, css:[]};
+  }catch(e){ return null; }
+}
+function sheetPaths(wb){
+  const out = {};
+  try{
+    const wx = parseXml(fileText(wb, "xl/workbook.xml")), rl = parseXml(fileText(wb, "xl/_rels/workbook.xml.rels")), rel = {};
+    Array.from(rl.getElementsByTagName("Relationship")).forEach(r => { rel[r.getAttribute("Id")] = r.getAttribute("Target"); });
+    Array.from(wx.getElementsByTagName("sheet")).forEach(sh => {
+      let t = rel[sh.getAttribute("r:id")]; if(!t) return;
+      t = t.replace(/^\//, ""); if(!/^xl\//.test(t)) t = "xl/" + t;
+      out[sh.getAttribute("name")] = t;
+    });
+  }catch(e){}
+  return out;
+}
+function readCellXf(xml){
+  const m = new Map(), re = /<c\b([^>]*)>/g; let a;
+  while((a = re.exec(xml))){
+    const r = /\br="([A-Z]{1,3}\d+)"/.exec(a[1]), x = /\bs="(\d+)"/.exec(a[1]);
+    if(r && x && +x[1] > 0) m.set(r[1], +x[1]);
+  }
+  return m;
+}
+const safeFont = n => String(n).replace(/[^\w \-]/g, "").slice(0, 40);
+const DEFCSS = {style:"", h:"", wrap:false};
+function xfCss(st, id){
+  if(!st) return DEFCSS;
+  id = id | 0; if(st.css[id]) return st.css[id];
+  const x = st.xfs[id] || st.xfs[0]; if(!x) return DEFCSS;
+  const f = x.f; let c = "font-family:'" + safeFont(f.name || "Calibri") + "',Calibri,Carlito,Arial,sans-serif;font-size:" + ((f.sz || 11) * 4 / 3).toFixed(2) + "px;";
+  if(f.b) c += "font-weight:700;"; if(f.i) c += "font-style:italic;";
+  if(f.u || f.st) c += "text-decoration:" + (f.u ? "underline" : "") + (f.u && f.st ? " " : "") + (f.st ? "line-through" : "") + ";";
+  if(f.color) c += "color:#" + f.color + ";";
+  if(x.fill) c += "background-color:#" + x.fill + ";";
+  [["l","left"],["r","right"],["t","top"],["b","bottom"]].forEach(([k, n]) => {
+    const b = x.b[k];
+    if(b) c += "border-" + n + ":" + BORDER_CSS[b.st] + " #" + (b.c || "000000") + ";";
+    else if(x.fill) c += "border-" + n + ":1px solid #" + x.fill + ";";
+  });
+  if(x.al.h) c += "text-align:" + HALIGN[x.al.h] + ";";
+  if(x.al.v) c += "vertical-align:" + VALIGN[x.al.v] + ";";
+  if(x.al.ind) c += "padding-left:" + (3 + x.al.ind * 9) + "px;";
+  return st.css[id] = {style:c, h:x.al.h ? HALIGN[x.al.h] : "", wrap:x.al.wrap};
+}
+function xfStyle(st, id){
+  if(!st) return null;
+  id = id | 0; const x = st.xfs[id] || st.xfs[0]; if(!x) return null;
+  if(x.xs) return x.xs;
+  const f = x.f, o = {font:{name: f.name || "Calibri", sz: f.sz || 11}};
+  if(f.b) o.font.bold = true; if(f.i) o.font.italic = true; if(f.u) o.font.underline = true; if(f.st) o.font.strike = true;
+  if(f.color) o.font.color = {rgb: f.color};
+  if(x.fill) o.fill = {patternType:"solid", fgColor:{rgb: x.fill}};
+  const bd = {};
+  [["l","left"],["r","right"],["t","top"],["b","bottom"]].forEach(([k, n]) => { if(x.b[k]) bd[n] = {style: x.b[k].st, color:{rgb: x.b[k].c || "000000"}}; });
+  if(Object.keys(bd).length) o.border = bd;
+  const al = {}; if(x.al.h) al.horizontal = x.al.h; if(x.al.v) al.vertical = x.al.v; if(x.al.wrap) al.wrapText = true; if(x.al.ind) al.indent = x.al.ind;
+  if(Object.keys(al).length) o.alignment = al;
+  return x.xs = o;
+}
+
+/* tiny safe calculator for formulas that have no saved result (+ - * / ^ % ( ) cell refs, SUM AVERAGE MIN MAX ROUND ABS IFERROR). null = cannot calculate */
+const FXM = new WeakMap();
+function fxEval(ws, f, depth){
+  depth = depth | 0; if(depth > 30) return null;
+  const src = String(f).replace(/^=/, ""), tk = [], re = /\s*(?:(\d+\.?\d*|\.\d+)|(\$?[A-Z]{1,3}\$?\d+)|([A-Z][A-Z0-9.]*)\(|([+\-*\/^%(),:]))/gy;
+  let m, pos = 0;
+  while(pos < src.length && (m = re.exec(src))){ pos = re.lastIndex; tk.push(m[1] ? {n:+m[1]} : m[2] ? {r:m[2].replace(/\$/g, "")} : m[3] ? {fn:m[3]} : {o:m[4]}); }
+  if(src.slice(pos).trim()) return null;
+  let i = 0;
+  const memo = FXM.get(ws) || (FXM.set(ws, {}), FXM.get(ws));
+  const ref = a => {
+    const c = ws[a]; if(!c) return 0;
+    const hasF = typeof c.f === "string" && c.f;
+    if(typeof c.v === "number" && !(c.v === 0 && hasF)) return c.v;
+    if((c.v === undefined || c.v === null || c.v === 0) && hasF){
+      if(a in memo){ if(memo[a] === null) throw 0; return memo[a]; }
+      memo[a] = null; const v = fxEval(ws, c.f, depth + 1); if(v === null) throw 0; return memo[a] = v;
+    }
+    if(c.v === "" || c.v === undefined) return 0;
+    throw 0;
+  };
+  const rng = (a, b) => {
+    const x = XLSX.utils.decode_cell(a), y = XLSX.utils.decode_cell(b), out = [];
+    if((y.r - x.r + 1) * (y.c - x.c + 1) > 5000) throw 0;
+    for(let r = x.r; r <= y.r; r++) for(let c = x.c; c <= y.c; c++){ const q = ws[XLSX.utils.encode_cell({r, c})]; if(q && (typeof q.v === "number" || (q.v == null && q.f) || q.f)) out.push(ref(XLSX.utils.encode_cell({r, c}))); }
+    return out;
+  };
+  const peek = o => tk[i] && tk[i].o === o, eat = o => { if(!peek(o)) throw 0; i++; };
+  function args(){ const out = []; if(peek(")")){ i++; return out; } for(;;){ const t = tk[i]; if(t && t.r && tk[i+1] && tk[i+1].o === ":" && tk[i+2] && tk[i+2].r){ out.push(...rng(t.r, tk[i+2].r)); i += 3; } else out.push(add()); if(peek(",")){ i++; continue; } eat(")"); return out; } }
+  function prim(){
+    const t = tk[i++]; if(!t) throw 0;
+    if(t.n !== undefined) return t.n;
+    if(t.r) return ref(t.r);
+    if(t.o === "("){ const v = add(); eat(")"); return v; }
+    if(t.fn){
+      const F = t.fn.toUpperCase();
+      if(F === "IFERROR"){ const save = i; try{ const a = add(); eat(","); add(); eat(")"); return a; }catch(e){ i = save; let d = 1; while(i < tk.length && d){ if(tk[i].o === "(" || tk[i].fn) d++; if(tk[i].o === ")") d--; i++; } return 0; } }
+      const a = args();
+      if(F === "SUM") return a.reduce((x, y) => x + y, 0);
+      if(F === "AVERAGE"){ if(!a.length) throw 0; return a.reduce((x, y) => x + y, 0) / a.length; }
+      if(F === "MIN") return a.length ? Math.min(...a) : 0;
+      if(F === "MAX") return a.length ? Math.max(...a) : 0;
+      if(F === "ABS") return Math.abs(a[0]);
+      if(F === "ROUND") return rnd(a[0], a[1] || 0);
+    }
+    throw 0;
+  }
+  function un(){ if(peek("-")){ i++; return -un(); } if(peek("+")){ i++; return un(); } let v = prim(); while(peek("%")){ i++; v /= 100; } return v; }
+  function pw(){ let v = un(); while(peek("^")){ i++; v = Math.pow(v, un()); } return v; }
+  function mul(){ let v = pw(); for(;;){ if(peek("*")){ i++; v *= pw(); } else if(peek("/")){ i++; const d = pw(); if(d === 0) throw 0; v /= d; } else return v; } }
+  function add(){ let v = mul(); for(;;){ if(peek("+")){ i++; v += mul(); } else if(peek("-")){ i++; v -= mul(); } else return v; } }
+  try{ const v = add(); return i === tk.length && isFinite(v) ? v : null; }catch(e){ return null; }
+}
+function sheetToRows(ws, st, xm){
+  if(!ws || !ws["!ref"]) return {rows:[], fx:[], rn:[], meta:[], lay:null};
+  const rg = XLSX.utils.decode_range(ws["!ref"]);
+  let maxR = -1, maxC = -1;
+  for(const k in ws){
+    if(k.charCodeAt(0) === 33 || !Object.prototype.hasOwnProperty.call(ws, k)) continue;
+    const a = XLSX.utils.decode_cell(k);
+    if(a.r > maxR) maxR = a.r;
+    if(a.c > maxC) maxC = a.c;
+  }
+  if(xm && st) xm.forEach((id, k) => {
+    const x = st.xfs[id]; if(!x || !x.vis) return;
+    const a = XLSX.utils.decode_cell(k);
+    if(a.r < rg.s.r || a.c < rg.s.c || a.r > rg.e.r || a.c > rg.e.c) return;
+    if(a.r - rg.s.r >= MAX_ROWS || a.c - rg.s.c >= MAX_COLS) return;
+    if(a.r > maxR) maxR = a.r;
+    if(a.c > maxC) maxC = a.c;
+  });
+  const er = Math.min(rg.e.r, maxR), ec = Math.min(rg.e.c, maxC);
+  if(er - rg.s.r + 1 > MAX_ROWS || ec - rg.s.c + 1 > MAX_COLS)
+    throw new Error("Sheet too large (limit " + MAX_ROWS + " rows x " + MAX_COLS + " columns).");
+  const all = [], allF = [], allM = [], flags = [];
+  for(let r=rg.s.r; r<=er; r++){
+    const row = [], frow = [], mrow = []; let any = false;
+    for(let c=rg.s.c; c<=ec; c++){
+      const addr = XLSX.utils.encode_cell({r,c}), cell = ws[addr], xid = xm ? xm.get(addr) : 0;
+      let v = "", cv = cell ? cell.v : undefined, cw = cell ? cell.w : undefined;
+      if((cv === undefined || cv === null || (cv === 0 && cell && (cell.t === "n" || cell.t === "z"))) && cell && typeof cell.f === "string" && cell.f){
+        const ev = fxEval(ws, cell.f);   /* formula has no saved result: calculate it */
+        if(typeof ev === "number"){ cv = ev; if(cell.z && cell.z !== "General"){ try{ cw = XLSX.SSF.format(cell.z, ev); }catch(e){} } }
+      }
+      if(cell && cv !== undefined && cv !== null){
+        v = cv;
+        if(cell.t === "e") v = cell.w || "";
+        else if(typeof cv === "number" && cell.z && /%/.test(cell.z)) v = {keep:cv, z:cell.z};
+      }
+      if(cell && typeof cell.f === "string" && cell.f){ frow[c - rg.s.c] = cell.f; any = true; }
+      if(v !== "") any = true;
+      const raw = v && typeof v === "object" && "keep" in v ? v.keep : v;
+      const w = cell && cw !== undefined && v !== "" ? String(cw) : undefined;
+      const z = cell && cell.z && cell.z !== "General" ? cell.z : undefined;
+      if(xid || z || (w !== undefined && w !== String(raw))){
+        const m = {}; if(xid) m.x = xid; if(w !== undefined && w !== String(raw)) m.w = w; if(z) m.z = z;
+        mrow[c - rg.s.c] = m;
+      }
+      row.push(v);
+    }
+    all.push(row); allF.push(frow); allM.push(mrow); flags.push(any);
+  }
+  let a0 = 0, a1 = flags.length - 1;
+  while(a1 >= a0 && !flags[a1]) a1--;
+  const rows = all.slice(a0, a1 + 1), fx = allF.slice(a0, a1 + 1), meta = allM.slice(a0, a1 + 1);
+  const fr = rg.s.r + a0, rn = rows.map((_, i) => fr + i + 1);
+  const cwA = ws["!cols"] || [], rhA = ws["!rows"] || [], cw = [], hid = [], rh = [], rhid = [], mgRow = [], mgHead = [];
+  for(let c = rg.s.c; c <= ec; c++){
+    const d = cwA[c]; if(!d) continue;
+    const px = d.wpx || (d.width ? Math.round(d.width * 7 + 5) : d.wch ? Math.round(d.wch * 7 + 5) : 0);
+    if(px) cw[c - rg.s.c] = Math.min(900, Math.max(px, 0));
+    if(d.hidden) hid[c - rg.s.c] = true;
+  }
+  rows.forEach((_, i) => {
+    const d = rhA[fr + i]; if(!d) return;
+    const px = d.hpx || (d.hpt ? Math.round(d.hpt * 4 / 3) : 0);
+    if(px) rh[i] = Math.min(600, px);
+    if(d.hidden) rhid[i] = true;
+  });
+  (ws["!merges"] || []).forEach(m => {
+    const r0 = m.s.r - fr, r1 = m.e.r - fr, c0 = m.s.c - rg.s.c, c1 = Math.min(m.e.c, ec) - rg.s.c;
+    if(r0 < 0 || r0 >= rows.length || c0 < 0 || c1 < c0 || (r0 === r1 && c0 === c1)) return;
+    if(r0 === r1) (mgRow[r0] = mgRow[r0] || []).push({c0, c1});
+    else mgHead.push({r0, c0, r1: Math.min(r1, rows.length - 1), c1});
+  });
+  return {rows, fx, rn, meta, lay:{cw, hid, rh, rhid, mgRow, mgHead}};
+}
+
+function findHeader(rows, width, MAP){
+  if(width === 1){
+    const r0 = rows.findIndex(r => r.some(v => v !== "" && v !== undefined)), v = r0 >= 0 ? rows[r0][0] : undefined;
+    return r0 >= 0 && rows.length > r0 + 1 && typeof v === "string" && !lookup(MAP, v.trim()) && !parseNum(v, true)
+      && /branch|name|location|outlet|store|code|region|area|city|place|unit/i.test(v) ? r0 : -1;
+  }
+  let fh = -1; const L2 = Math.min(rows.length, 300);
+  for(let r = 0; r < L2; r++) if(rows[r].some(v => typeof v === "string" && lookup(MAP, v.trim()))){ fh = r; break; }
+  if(fh === 0) return -1;
+  if(fh > 0){
+    /* nearest row above that is all text (data rows with unknown names have numbers, so they are skipped) */
+    const tx = vals => vals.filter(v => typeof v === "string" && v.trim() && !parseNum(v, true)).length;
+    for(let r = fh - 1; r >= 0; r--){
+      const vals = rows[r].filter(v => v !== "" && v !== undefined);
+      if(vals.length >= 2 && tx(vals) === vals.length) return r;
+    }
+    for(let r = fh - 1; r >= 0; r--){
+      const vals = rows[r].filter(v => v !== "" && v !== undefined);
+      if(vals.length >= 2 && tx(vals) >= 0.5 * vals.length) return r;
+    }
+    return -1;
+  }
+  const lim = Math.min(rows.length, 8);
+  for(let r = 0; r < lim; r++){
+    const vals = rows[r].filter(v => v !== "" && v !== undefined);
+    if(vals.length < 2) continue;
+    if(vals.some(v => typeof v === "string" && lookup(MAP, v.trim()))) return -1;
+    const txt = vals.filter(v => typeof v === "string" && v.trim() && !parseNum(v, true)).length;
+    return txt >= 0.5 * vals.length && r < rows.length - 1 ? r : -1;
+  }
+  return -1;
+}
+
+function analyze(rows, MAP, fx){
+  const width = Math.max(1, ...rows.map(r => r.length));
+  const hRow = findHeader(rows, width, MAP), start = hRow + 1;
+  const cols = Array.from({length:width}, (_,i) => ({
+    i, hdr: hRow >= 0 && rows[hRow][i] !== undefined ? hdrText(rows[hRow][i]) : "",
+    hdrDate: hRow >= 0 && isDateCell(rows[hRow][i]),
+    branch:0, fix:0, unk:0, cur:0, dec:0, whole:0, pct:0, txt:0, maxDec:0, branchCol:false, fx:0, region:false
+  }));
+  const decLen = n => Math.min(10, (String(n).split(".")[1] || "").replace(/e.*/i,"").length);
+  for(let ri = start; ri < rows.length; ri++){
+    for(let i = 0; i < width; i++){
+      const v = rows[ri][i], c = cols[i];
+      if(fx && fx[ri] && fx[ri][i]) c.fx++;
+      if(v === undefined || v === "") continue;
+      if(v && typeof v === "object" && "keep" in v){ c.pct++; continue; }
+      if(v instanceof Date) continue;
+      if(typeof v === "number"){
+        if(Number.isInteger(v)) c.whole++; else { c.dec++; c.maxDec = Math.max(c.maxDec, decLen(v)); }
+        continue;
+      }
+      const t = String(v).trim(); if(!t) continue;
+      if(parseJsDate(t)) continue;
+      const hit = lookup(MAP, t);
+      if(hit){ c.branch++; if(hit !== t) c.fix++; continue; }
+      const p = parseNum(t, true);
+      if(p){
+        if(p.sym) c.cur++;
+        if(!Number.isInteger(p.n)){ c.dec++; c.maxDec = Math.max(c.maxDec, decLen(p.n)); }
+        else if(!p.sym) c.whole++;
+        continue;
+      }
+      c.txt++;
+    }
+  }
+  cols.forEach(c => {
+    c.branchCol = width === 1 ? (c.branch + c.txt > 0) : (c.branch > 0 && c.branch >= 0.3 * (c.branch + c.txt));
+    c.numeric = c.cur + c.dec + c.whole > 0;
+    c.region = !c.hdrDate && isRegionHdr(c.hdr);
+    if(c.branchCol) c.unk = c.txt;
+  });
+  const bc = cols.find(c => c.branchCol) || cols.reduce((b, c) => c.txt > (b ? b.txt : 0) ? c : b, null), end = rows.length;
+  const blank = r => !rows[r].some(v => v !== "" && v !== undefined) && !(fx && fx[r] && fx[r].some(Boolean));
+  const looksHdr = row => {
+    const vals = row.filter(v => v !== "" && v !== undefined), t = bc ? row[bc.i] : undefined;
+    return vals.length >= 2 && typeof t === "string" && !!t.trim() && !lookup(MAP, t.trim()) && !parseNum(t, true) &&
+      vals.filter(v => typeof v === "string" && v.trim() && !parseNum(v, true)).length >= 0.5 * vals.length;
+  };
+  const marks = [], hdrRows = new Set(), regionRow = [];
+  const isRegH = row => row.filter(v => v !== "" && v !== undefined).length >= 2 && row.some(v => typeof v === "string" && /^\s*region\s*$/i.test(v));
+  if(bc && width > 1) for(let r = start + 1; r < end; r++){
+    if(blank(r)) continue;
+    if(isRegH(rows[r]) || (blank(r - 1) && looksHdr(rows[r]))){ marks.push(r); hdrRows.add(r); }
+  }
+  const secs = [{s:start, e:(marks.length ? marks[0] : end) - 1, region:false, hdr:-1}];
+  marks.forEach((m, k) => {
+    const region = isRegH(rows[m]) || /region/i.test(String(rows[m][bc.i]));
+    secs.push({s:m + 1, e:(k + 1 < marks.length ? marks[k + 1] : end) - 1, region, hdr:m});
+    if(region) for(let r = m; r < (k + 1 < marks.length ? marks[k + 1] : end); r++) regionRow[r] = true;
+  });
+  cols.forEach(c => { c.fxR = 0; });
+  if(fx) for(let r = start; r < end; r++) if(regionRow[r] && fx[r]) fx[r].forEach((f, i) => { if(f && cols[i]) cols[i].fxR++; });
+  return {width, hRow, start, cols, secs, hdrRows, regionRow};
+}
+
+function defaultCfg(c){ return {mode:"keep", dec: Math.min(c.maxDec, 2), sym:false}; }
+
+function convert(n, cfg){
+  const unit = cfg.mode === "lakh" ? "L" : cfg.mode === "crore" ? "Cr" : "";
+  const div  = cfg.mode === "lakh" ? 1e5 : cfg.mode === "crore" ? 1e7 : 1;
+  const d = cfg.dec;
+  const r = rnd(n / div, d);
+  const num = r.toFixed(d);
+  if(unit && cfg.sym) return {v:num + " " + unit, txt:num + " " + unit, r};
+  return {v:r, z:zf(d), txt:num, r};
+}
+
+/* m = "bf" or "fr" (passed in, not read from a global) */
+function transform(rows, MAP, cfgs, an, fx, fc, S, m, rc){
+  const k = {fixed:0, ok:0, unk:0, round:0, cur:0, conv:0, fx:0, bad:0, noval:0};
+  const unkMap = new Map(), found = new Set();
+  const width = an.width;
+  const cells = rows.map((row, ri) => {
+    const out = [];
+    for(let i=0;i<width;i++){
+      const v = row[i] === undefined ? "" : row[i];
+      const cfg = (an.regionRow[ri] && rc ? rc[i] : cfgs[i]) || {mode:"keep", dec:0, sym:false};
+      if(m === "fr"){ out.push(v && typeof v === "object" && "keep" in v ? {v:v.keep, z:v.z, s:"other"} : {v, s:"other"}); continue; }
+      if(ri < an.start || an.hdrRows.has(ri)){ out.push({v: isDateCell(v) ? "" : v, s:"other"}); continue; }
+      if(v && typeof v === "object" && "keep" in v){ out.push({v:v.keep, z:v.z, s:"other"}); continue; }
+      if(typeof v === "number"){
+        if(cfg.mode === "keep"){ out.push({v, s:"other"}); continue; }
+        const c = convert(v, cfg);
+        if(cfg.mode === "plain"){
+          if(c.r !== v){ k.round++; out.push({v:c.v, z:c.z, txt:c.txt, old:String(v), s:"changed"}); }
+          else out.push({v:c.v, z:c.z, txt:c.txt, s:"other"});
+        } else {
+          k.conv++; out.push({v:c.v, z:c.z, txt:c.txt, old:String(v), s:"changed"});
+        }
+        continue;
+      }
+      const t = typeof v === "string" ? v.trim() : "";
+      if(!t){ out.push({v, s:"other"}); continue; }
+      const dt = parseJsDate(t);
+      if(dt){ out.push({v:dt, s:"other"}); continue; }
+      if(an.regionRow[ri] && an.cols[i].branchCol){ out.push({v, s:"other"}); continue; }
+      const hit = lookup(MAP, t);
+      if(hit){
+        found.add(hit);
+        if(t === hit){ k.ok++; out.push({v:hit, s:"ok"}); }
+        else { k.fixed++; out.push({v:hit, old:t, s:"changed"}); }
+        continue;
+      }
+      const p = parseNum(t, cfg.mode !== "keep");
+      if(p && cfg.mode !== "keep"){
+        const c = convert(p.n, cfg);
+        if(p.sym) k.cur++;
+        if(cfg.mode === "plain"){ if(c.r !== p.n) k.round++; } else k.conv++;
+        out.push({v:c.v, z:c.z, txt:c.txt, old:t, s:"changed"});
+        continue;
+      }
+      if(/^\s*(grand\s+)?total\s*$/i.test(t)){ out.push({v, s:"other"}); continue; }
+      if(an.cols[i].branchCol && !parseNum(t, true)){
+        k.unk++; unkMap.set(t, (unkMap.get(t) || 0) + 1);
+        out.push({v, s:"unk"});
+      } else out.push({v, s:"other"});
+    }
+    out.src = S && S.rn && S.rn[ri];
+    out.ri = ri;   /* original row index (edits are saved here) */
+    const mr = S && S.meta && S.meta[ri];
+    if(mr) for(let i=0;i<width;i++) if(mr[i] && out[i]) out[i].m = mr[i];
+    const L = S && S.lay;
+    if(L){ if(L.rh[ri]) out.h = L.rh[ri]; if(L.rhid[ri]) out.hid = true; if(L.mgRow[ri]) out.mg = L.mgRow[ri]; }
+    /* FORMULAS: Branch Fix keeps every formula. Formula Remover removes only clicked columns. */
+    const fr = fx && fx[ri];
+    if(fr) for(let i=0;i<width;i++){
+      const f = fr[i], c = out[i];
+      if(!f || !c) continue;
+      if(RISKY_FX.test(f)){ k.bad++; continue; }
+      if(m === "bf" && (an.regionRow[ri] ? rFx : bfFx) === "remove"){ k.fx++; c.rmf = true; continue; }   /* user chose "Remove all formulas" */
+      if(c.s === "changed") continue;
+      const inReg = an.regionRow[ri] || an.cols[i].region;
+      if(m === "fr" && ri >= an.start && !an.hdrRows.has(ri) && fc && fc[i] && (inReg ? fc[i].rmR : fc[i].rm)){ k.fx++; if(c.v === "") k.noval++; c.rmf = true; continue; }
+      c.f = f;
+    }
+    return out;
+  });
+  return {cells, width, k, unk:[...unkMap.entries()], found:[...found]};
+}
+
+const collator = new Intl.Collator(undefined, {numeric:true, sensitivity:"base"});
+function applySort(o, an, list, rsort){
+  const fb = (an.cols.find(c => c.branchCol) || {}).i;
+  const val = c => { if(!c) return null; const v = c.v; if(v === "" || v === undefined || v === null || (typeof v === "string" && !v.trim())) return null; return v; };
+  const tot = r => r.some(c => c && typeof c.v === "string" && /^\s*(grand\s+)?total\s*$/i.test(c.v));
+  const mk = (cols, plain) => (x, y) => {
+    const tx = tot(x), ty = tot(y);          /* Total rows always stay at the bottom */
+    if(tx !== ty) return tx ? 1 : -1;
+    if(tx) return 0;
+    for(const {i, desc} of cols){
+      const sg = desc ? -1 : 1, cx = x[i], cy = y[i];
+      if(!plain && an.cols[i] && an.cols[i].branchCol){
+        /* matched branches first; Total rows, unknown names, blanks stay below in file order */
+        const isK = c => c && (c.s === "ok" || c.s === "changed");
+        const kx = isK(cx), ky = isK(cy);
+        if(kx !== ky) return kx ? -1 : 1;
+        if(!kx) continue;
+      }
+      const p = val(cx), q = val(cy);
+      if(p === null && q === null) continue;
+      if(p === null) return 1;            /* blanks always at the bottom */
+      if(q === null) return -1;
+      let d;
+      if((typeof p === "number" || p instanceof Date) && (typeof q === "number" || q instanceof Date)) d = +p - +q;
+      else if(typeof p === "number") d = -1;
+      else if(typeof q === "number") d = 1;
+      else d = collator.compare(String(p).trim(), String(q).trim());
+      if(d) return d * sg;
+    }
+    return 0;
+  };
+  an.secs.forEach(sec => {
+    const cols = sec.region ? (rsort && typeof rsort === "object" ? [rsort] : rsort && fb !== undefined ? [{i:fb, desc:false}] : []) : list;
+    let e = sec.e;                            /* spacer rows at the end of a section stay where they are */
+    while(e > sec.s && !o.cells[e].some(c => c && c.v !== "" && c.v !== undefined && c.v !== null)) e--;
+    if(!cols.length || e <= sec.s) return;
+    const seg = o.cells.slice(sec.s, e + 1).sort(mk(cols, sec.region));
+    for(let n = 0; n < seg.length; n++) o.cells[sec.s + n] = seg[n];
+  });
+}
+/*ENDCORE*/
+
+const MAP = buildMap(DEFAULTS);
+
+let sheets = [], an = [], cfgs = [], mode = "";
+const docs = {bf:null, fr:null};
+let rcfgs = [];   /* number settings for the Region section, per sheet+column */
+let rsort = [], fcfg = [], outs = [], sortSet = [], active = 0;
+let bfFx = "keep", rFx = "keep";   /* rFx = Region section formula choice */   /* Branch Fix formula choice: "keep" or "remove" (asked every time Branch Fix is opened) */
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function needLib(){
+  if(typeof XLSX === "undefined"){ alert("Excel library did not load. Connect to internet and reload this page."); return true; }
+  return false;
+}
+
+/* ---- upload ---- */
+const drop = $("drop"), fileIn = $("file");
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if(e.key==="Enter"||e.key===" "){e.preventDefault();fileIn.click();} };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if(e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); };
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
+fileIn.onchange = () => { const f = fileIn.files[0]; if(f) load(f); fileIn.value = ""; };
+
+function toSheets(wb){
+  if(wb.SheetNames.length > MAX_SHEETS) throw new Error("Too many sheets (limit " + MAX_SHEETS + ").");
+  const st = readStyles(wb), paths = st ? sheetPaths(wb) : {};
+  return wb.SheetNames.map(n => {
+    const xm = st && paths[n] ? readCellXf(fileText(wb, paths[n])) : null;
+    const o = sheetToRows(wb.Sheets[n], st, xm);
+    return {name:n, rows:o.rows, fx:o.fx, rn:o.rn, meta:o.meta, lay:o.lay, st};
+  });
+}
+function parseFile(f, done){
+  if(needLib()) return;
+  if(f.size > MAX_BYTES){ alert("File too large (limit " + Math.round(MAX_BYTES/1048576) + " MB)."); return; }
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  const r = new FileReader();
+  r.onerror = () => alert("Could not read file.");
+  r.onload = e => {
+    try{
+      let sh;
+      if(ext === "txt"){
+        const lines = e.target.result.replace(/^\uFEFF/,"").split(/\r?\n/).filter(l => l.trim());
+        if(lines.length > MAX_ROWS) throw new Error("Too many rows (limit " + MAX_ROWS + ").");
+        const rows = lines.map(l => l.split("\t"));
+        sh = [{name:"Sheet1", rows, fx: [], rn: rows.map((_, i) => i + 1), meta: [], lay: null, st: null}];
+      } else if(ext === "csv"){
+        sh = toSheets(XLSX.read(e.target.result.replace(/^\uFEFF/,""), {type:"string", raw:true}));
+      } else {
+        sh = toSheets(XLSX.read(new Uint8Array(e.target.result), {type:"array", cellDates:true, cellNF:true, cellStyles:true, bookFiles:true}));
+      }
+      done(sh);
+    }catch(err){ console.error(err); alert("Could not read file: " + err.message); }
+  };
+  (ext === "txt" || ext === "csv") ? r.readAsText(f, "UTF-8") : r.readAsArrayBuffer(f);
+}
+const snap = () => ({sheets, an, cfgs, rcfgs, fcfg, rsort, outs, sortSet, active});
+function useDoc(m){
+  if(mode === m) return !!docs[m];
+  if(!docs[m]) return false;
+  if(mode && docs[mode]) Object.assign(docs[mode], snap());
+  const o = docs[m]; sheets = o.sheets; an = o.an; cfgs = o.cfgs; rcfgs = o.rcfgs; fcfg = o.fcfg; rsort = o.rsort; outs = o.outs; sortSet = o.sortSet; active = o.active;
+  mode = m; return true;
+}
+function newDoc(m, sh, name){
+  if(m === "bf"){ MG.files = []; MG.base = null; }
+  pend.clear(); selCell = null; savedN = 0;
+  if(mode && docs[mode]) Object.assign(docs[mode], snap());
+  mode = m; sheets = sh; afterLoad();
+  docs[m] = Object.assign(snap(), {name});
+}
+function load(f){
+  parseFile(f, sh => {
+    $("dropTitle").textContent = f.name;
+    if(mode === "fr") mode = "";   /* FIX: do not snapshot BF data into the old FR doc */
+    docs.fr = null;
+    newDoc("bf", sh, f.name);
+    show("home");
+  });
+}
+function fillSheetSel(){
+  const sel = $("sheetSel");
+  sel.innerHTML = sheets.map((s,i) => `<option value="${i}">${esc(s.name)}</option>`).join("");
+  sel.value = active;
+  sel.classList.toggle("hidden", sheets.length < 2);
+}
+function show(v){
+  if(edIn) cancelEdit();
+  if(pend.size && confirm(pend.size + " unsaved edit(s). Save them?")) saveEdits();
+  pend.clear(); selCell = null;
+  ["secs","result","frPick","mgView","mgPick"].forEach(id => $(id).classList.add("hidden"));
+  closePop(); closeCtx();
+  if(v === "home"){ $("secFile").textContent = docs.bf ? docs.bf.name : ""; if(docs.bf) $("secs").classList.remove("hidden"); }
+  else if(v === "mgpick"){
+    $("mgUse").disabled = !docs.bf;
+    $("mgUseSub").textContent = docs.bf ? "Fixed names, sorted, your edits (" + docs.bf.name + "). Added Excel files go beside it." : "Upload a file first.";
+    $("mgPick").classList.remove("hidden");
+  }
+  else if(v === "mg"){
+    if(MG.useBase && !docs.bf) MG.useBase = false;
+    MG.base = buildBase();
+    $("mgUseBase").checked = MG.useBase; $("mgUseBase").disabled = !docs.bf;
+    if(!MG.base){ alert("Branch Fix data needs a branch column first."); show("home"); return; }
+    mgRender(); $("mgView").classList.remove("hidden");
+  }
+  else if(v === "frpick"){
+    $("frCont").disabled = !docs.bf;
+    $("frContSub").textContent = docs.bf ? docs.bf.name + " - the file you edited in Branch Fix (names fixed, sorted)." : "Upload a file first.";
+    $("frPick").classList.remove("hidden");
+  } else {
+    if(!useDoc(v)){ show("home"); return; }
+    $("result").classList.toggle("mode-fr", v === "fr");
+    $("navTitle").textContent = v === "bf" ? "1 · Branch Fix · " + (bfFx === "remove" ? "formulas removed" : "formulas kept") : "3 · Formula Remover" + (docs.fr && docs.fr.name ? " · " + docs.fr.name : "");
+    fillSheetSel(); selCol = -1; pop.classList.add("hidden");
+    refresh();
+    $("result").classList.remove("hidden");
+  }
+  window.scrollTo(0, 0);
+}
+$("goBf").onclick = () => show("bf");
+/* ONE option: ticked = keep formulas, unticked = formulas removed automatically */
+$("optKeepFx").onchange = e => {
+  bfFx = e.target.checked ? "keep" : "remove";   /* Branch section only; Region has its own switch */
+  $("navTitle").textContent = "1 · Branch Fix · " + (bfFx === "remove" ? "formulas removed" : "formulas kept");
+  closePop(); refresh();
+};
+$("goFr").onclick = () => show("frpick");
+$("goMg").onclick = $("navMerge").onclick = () => show("mgpick");
+$("goMgOnly").onclick = () => { MG.useBase = false; show("mg"); };
+$("goFrOnly").onclick = () => $("fileFr").click();   /* pick an Excel, then straight into Formula Remover */
+$("mgPickBack").onclick = () => show("home");
+$("mgUse").onclick = () => { MG.useBase = true; show("mg"); };
+$("mgFresh").onclick = () => { MG.useBase = false; show("mg"); };
+$("mgBack").onclick = () => show("home");
+$("frBack").onclick = $("navBack").onclick = () => show("home");
+$("navNext").onclick = () => show("frpick");
+$("frUp").onclick = () => $("fileFr").click();
+$("fileFr").onchange = () => {
+  const f = $("fileFr").files[0]; $("fileFr").value = "";
+  if(f) parseFile(f, sh => { newDoc("fr", sh, f.name); show("fr"); });
+};
+$("frCont").onclick = () => {
+  if(needLib() || !useDoc("bf")) return;
+  try{
+    preDl();
+    refresh();
+    const buf = XLSX.write(buildWb(), {type:"array", bookType:"xlsx", cellDates:true});
+    const rd = XLSX.read(new Uint8Array(buf), {type:"array", cellDates:true, cellNF:true, cellStyles:true, bookFiles:true});
+    newDoc("fr", toSheets(rd), docs.bf.name + " (from Branch Fix)");
+    show("fr");
+  }catch(err){ console.error(err); alert("Could not continue: " + err.message); }
+};
+
+function afterLoad(){
+  active = 0;
+  an = sheets.map(s => analyze(s.rows, MAP, s.fx));
+  cfgs = an.map(a => a.cols.map(defaultCfg));
+  rcfgs = an.map(a => a.cols.map(defaultCfg));
+  fcfg = an.map(a => a.cols.map(() => ({rm: false, rmR: false})));   /* nothing removed until clicked */
+  rsort = an.map(() => false);
+  sortSet = an.map(a => { const b = a.cols.find(c => c.branchCol); return new Map(b && mode !== "fr" ? [[b.i, "asc"]] : []); });
+  selCol = -1; pop.classList.add("hidden");
+  if(mode === "bf" && $("optTotal").checked) sheets.forEach((S, i) => addTotalRow(i));
+  fillSheetSel();
+  refresh();
+}
+$("sheetSel").onchange = e => { active = +e.target.value; selCol = -1; pop.classList.add("hidden"); closeCtx(); refresh(); };
+
+/* ---- Branch Fix column popover (no formula options here) ---- */
+const pop = $("pop");
+let selCol = -1, popReg = false, popAt = null;   /* popReg = popup shows Region section options only */
+const MODES = [["keep","Leave as is"],["plain","Currency → Number"],["lakh","Lakhs (L)"],["crore","Crore (Cr)"]];
+function badge(g){
+  if(!g || g.mode === "keep") return "";
+  return (g.mode === "lakh" ? "L" : g.mode === "crore" ? "Cr" : "123") + " · " + g.dec + "dp";
+}
+function sampleFor(i, reg){
+  const rows = sheets[active].rows, rr = an[active].regionRow;
+  for(let r = an[active].start; r < rows.length; r++){
+    if(!!rr[r] !== !!reg) continue;
+    const v = rows[r][i];
+    if(typeof v === "number") return {raw:String(v), n:v};
+    if(typeof v === "string" && v.trim() && !lookup(MAP, v.trim())){
+      const p = parseNum(v.trim(), true); if(p) return {raw:v.trim(), n:p.n};
+    }
+  }
+  return null;
+}
+/* number options (Leave / Currency→Number / Lakh / Crore + decimals + symbol). sec "" = Branch, "r" = Region */
+function numBlk(g, sec, i, title){
+  let h = `<div class="lbl">${title}</div><div class="opts">` + MODES.map(([v,t]) => `<button type="button" data-sec="${sec}" data-m="${v}" aria-pressed="${g.mode===v}">${t}</button>`).join("") + `</div>`;
+  if(g.mode !== "keep"){
+    h += `<div class="lbl">Decimals</div><div class="dseg">` + [0,1,2,3,4].map(d => `<button type="button" data-sec="${sec}" data-d="${d}" aria-pressed="${g.dec===d}">${d}</button>`).join("") + `</div>`;
+    const u = unitOf(g.mode);
+    if(u) h += `<label class="symrow"><input type="checkbox" class="pSym" data-sec="${sec}"${g.sym ? " checked" : ""}> Add "${u}" symbol</label>`;
+    const sm = sampleFor(i, sec === "r");
+    if(sm){ const r = convert(sm.n, g); h += `<div class="ex">${esc(sm.raw)} → <b>${esc(r.txt)}</b></div>`; }
+    h += `<div class="prow"><button type="button" class="sm" data-sec="${sec}" data-all="1">Apply to all number columns${sec ? " (Region)" : ""}</button></div>`;
+  }
+  return h;
+}
+let fxScope = "top";
+function fxBlk(){
+  const hasReg = an[active].secs.some(x => x.region), sc = hasReg ? fxScope : "top";
+  const cur = sc === "top" ? bfFx : sc === "reg" ? rFx : (bfFx === rFx ? bfFx : "");
+  let h = `<div class="lbl">Formulas${hasReg ? " · apply to" : ""}</div>`;
+  if(hasReg) h += `<div class="dseg">` + [["top","Top only"],["reg","Region only"],["both","Both"]].map(([v,t]) => `<button type="button" data-fsc="${v}" aria-pressed="${sc === v}">${t}</button>`).join("") + `</div>`;
+  return h + `<div class="dseg" style="margin-top:8px"><button type="button" data-fx="keep" aria-pressed="${cur === "keep"}">Keep intact</button><button type="button" data-fx="remove" aria-pressed="${cur === "remove"}">Remove</button></div>`;
+}
+function setFx(v, sc){
+  if(sc !== "reg") bfFx = v;
+  if(sc !== "top") rFx = v;
+  $("optKeepFx").checked = bfFx === "keep"; $("regKeepFx").checked = rFx === "keep";
+  $("navTitle").textContent = "1 · Branch Fix · " + (bfFx === "remove" ? "formulas removed" : "formulas kept");
+  if(selCol >= 0) drawPop(); refresh();
+}
+const unitOf = m => m === "lakh" ? "L" : m === "crore" ? "Cr" : "";
+function drawPop(){
+  const i = selCol, c = an[active].cols[i], g = cfgs[active][i];
+  if(popReg){
+    const a = an[active], sec = a.secs.find(x => x.region), S = sheets[active];
+    const ht = sec && S.rows[sec.hdr] ? hdrText(S.rows[sec.hdr][i] ?? "") : "";
+    const rs = rsort[active], rd = rs && rs.i === i ? (rs.desc ? "desc" : "asc") : "", num = c.numeric && !c.branchCol;
+    let h = `<h3>Region · ${esc(ht || "Column " + colName(i))}</h3>` +
+      `<div class="lbl">Sort Region section</div><div class="dseg">` +
+      `<button type="button" data-rs="asc" aria-pressed="${rd === "asc"}">${num ? "1 → 9" : "A → Z"}</button>` +
+      `<button type="button" data-rs="desc" aria-pressed="${rd === "desc"}">${num ? "9 → 1" : "Z → A"}</button>` +
+      `<button type="button" data-rs="off" aria-pressed="${!rd}">None</button></div>`;
+    h += `<div class="lbl">Formulas · Region section</div><div class="dseg">` +
+      `<button type="button" data-rfx="keep" aria-pressed="${rFx === "keep"}">Keep intact</button>` +
+      `<button type="button" data-rfx="remove" aria-pressed="${rFx === "remove"}">Remove</button></div>`;
+    if(c.numeric) h += numBlk(rcfgs[active][i], "r", i, "Number format · Region section");
+    h += `<div class="prow"><button type="button" class="sm" id="pClose">Close</button></div>`;
+    pop.innerHTML = h; pop.classList.remove("hidden"); return;
+  }
+  let h = `<h3>${esc(c.hdrDate ? "" : (c.hdr || "Column " + colName(i)))}</h3>`;
+  {
+    const d = sortSet[active].get(i) || "", num = c.numeric && !c.branchCol;
+    h += `<div class="lbl">Sort this column</div><div class="dseg">` +
+      `<button type="button" data-s="asc" aria-pressed="${d === "asc"}">${num ? "1 → 9" : "A → Z"}</button>` +
+      `<button type="button" data-s="desc" aria-pressed="${d === "desc"}">${num ? "9 → 1" : "Z → A"}</button>` +
+      `<button type="button" data-s="off" aria-pressed="${!d}">None</button></div>`;
+    if(an[active].secs.some(x => x.region)){
+      const rs = rsort[active], rd = rs && rs.i === i ? (rs.desc ? "desc" : "asc") : "";
+      h += `<div class="lbl">Sort Region section by this column</div><div class="dseg">` +
+        `<button type="button" data-rs="asc" aria-pressed="${rd === "asc"}">${num ? "1 → 9" : "A → Z"}</button>` +
+        `<button type="button" data-rs="desc" aria-pressed="${rd === "desc"}">${num ? "9 → 1" : "Z → A"}</button>` +
+        `<button type="button" data-rs="off" aria-pressed="${!rd}">None</button></div>`;
+    }
+  }
+  if(c.numeric){
+    const hasReg = an[active].secs.some(x => x.region);
+    h += numBlk(g, "", i, hasReg ? "Number format · Branch section" : "Number format");
+    if(hasReg) h += numBlk(rcfgs[active][i], "r", i, "Number format · Region section");
+  }
+  if(c.fx) h += `<p class="pn">${bfFx === "remove" ? "All formulas removed here (values kept)." : "Formulas are kept here. Use section 2 to remove them by column."}</p>`;
+  h += fxBlk();
+  h += `<div class="prow"><button type="button" class="sm" id="pClose">Close</button></div>`;
+  pop.innerHTML = h;
+  pop.classList.remove("hidden");
+}
+function placePop(){
+  if(popAt){
+    pop.style.visibility = "visible";
+    const w = pop.offsetWidth || 310, ph = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(popAt.x, innerWidth - w - 8)) + "px";
+    pop.style.top = Math.max(8, Math.min(popAt.y, innerHeight - ph - 8)) + "px";
+    return;
+  }
+  const th = $("tbl").querySelector(`.th[data-c="${selCol}"]`);
+  if(!th){ pop.style.visibility = "hidden"; return; }
+  const r = th.getBoundingClientRect(), box = document.querySelector(".tablebox").getBoundingClientRect();
+  if(r.bottom < box.top || r.top > box.bottom || r.right < box.left || r.left > box.right){ pop.style.visibility = "hidden"; return; }
+  pop.style.visibility = "visible";
+  const w = pop.offsetWidth || 310, ph = pop.offsetHeight;
+  const left = Math.min(Math.max(8, r.left), Math.max(8, innerWidth - w - 8));
+  let top = r.bottom + 8;
+  if(top + ph > innerHeight - 8) top = Math.max(8, r.top - ph - 8);
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+}
+function openPop(i){ selCol = i; drawPop(); render(); }
+function closePop(){ popReg = false; popAt = null; if(selCol < 0) return; selCol = -1; pop.classList.add("hidden"); render(); }
+
+$("tbl").addEventListener("click", e => {
+  const t = e.target.closest(".th"); if(!t) return;
+  e.stopPropagation();
+  const i = +t.dataset.c;
+  if(mode === "fr"){ const r = t.getBoundingClientRect(); closeCtx(); openCtx(r.left, r.bottom + 6, i, undefined); return; }
+  closeCtx();
+  popReg = false; popAt = null;
+  selCol === i ? closePop() : openPop(i);
+});
+pop.addEventListener("click", e => {
+  e.stopPropagation();
+  const b = e.target.closest("button"); if(!b) return;
+  const g = cfgs[active][selCol], c = an[active].cols[selCol];
+  if(b.id === "pClose"){ closePop(); return; }
+  if(b.dataset.fsc){ fxScope = b.dataset.fsc; drawPop(); return; }
+  if(b.dataset.fx){ setFx(b.dataset.fx, an[active].secs.some(x => x.region) ? fxScope : "top"); return; }
+  if(b.dataset.rfx){ setRFx(b.dataset.rfx === "keep"); return; }
+  if(b.dataset.rs){ rsort[active] = b.dataset.rs === "off" ? false : {i:selCol, desc:b.dataset.rs === "desc"}; drawPop(); refresh(); return; }
+  if(b.dataset.s){ sortSet[active].clear(); if(b.dataset.s !== "off") sortSet[active].set(selCol, b.dataset.s); drawPop(); refresh(); return; }
+  const reg = b.dataset.sec === "r", G = reg ? rcfgs[active] : cfgs[active];
+  if(b.dataset.m || b.dataset.d || b.dataset.all) return numClick(b, G[selCol], G, c);
+  if(false){
+    const prev = g.mode; g.mode = b.dataset.m;
+    if(g.mode === "plain" && prev !== "plain") g.dec = Math.min(c.maxDec, 2);
+    if((g.mode === "lakh" || g.mode === "crore") && (prev === "keep" || prev === "plain")) g.dec = 2;
+  } else if(b.dataset.d){ g.dec = +b.dataset.d; }
+  else if(b.id === "pAll"){ an[active].cols.forEach((col,i) => { if(col.numeric) cfgs[active][i] = {...g}; }); }
+  else return;
+  if(g.mode !== "lakh" && g.mode !== "crore") g.sym = false;
+  drawPop(); refresh();
+});
+function numClick(b, g, G, c){
+  if(b.dataset.m){
+    const prev = g.mode; g.mode = b.dataset.m;
+    if(g.mode === "plain" && prev !== "plain") g.dec = Math.min(c.maxDec, 2);
+    if((g.mode === "lakh" || g.mode === "crore") && (prev === "keep" || prev === "plain")) g.dec = 2;
+  } else if(b.dataset.d) g.dec = +b.dataset.d;
+  else if(b.dataset.all) an[active].cols.forEach((col, i) => { if(col.numeric) G[i] = {...g}; });
+  if(g.mode !== "lakh" && g.mode !== "crore") g.sym = false;
+  drawPop(); refresh();
+}
+pop.addEventListener("change", e => {
+  if(e.target.classList.contains("pSym")){ (e.target.dataset.sec === "r" ? rcfgs : cfgs)[active][selCol].sym = e.target.checked; drawPop(); refresh(); }
+});
+function setRFx(keep){
+  rFx = keep ? "keep" : "remove"; $("regKeepFx").checked = keep;
+  if(selCol >= 0) drawPop(); refresh();
+}
+$("regKeepFx").onchange = e => setRFx(e.target.checked);
+$("regSort").onchange = e => {
+  const fb = (an[active].cols.find(c => c.branchCol) || {}).i;
+  rsort[active] = e.target.checked && fb !== undefined ? {i:fb, desc:false} : false;
+  if(selCol >= 0) drawPop(); refresh();
+};
+
+/* ---- Formula Remover menu (section 2 only) ---- */
+const ctx = $("ctx");
+let ctxSt = null, ctxT = 0;
+function closeCtx(){ ctx.classList.add("hidden"); ctxSt = null; }
+function fxList(a, reg){
+  return a.cols.map((cc, i) => ({cc, i})).filter(x => reg ? (x.cc.region ? x.cc.fx : x.cc.fxR) > 0 : (!x.cc.region && x.cc.fx - x.cc.fxR > 0));
+}
+function drawCtx(){
+  const a = an[active], {ci, ri} = ctxSt, c = a.cols[ci], fs = fcfg[active][ci];
+  const reg = (ri !== undefined && !!a.regionRow[ri]) || c.region, key = reg ? "rmR" : "rm";
+  const hasReg = a.secs.some(x => x.region);
+  const n = reg ? (c.region ? c.fx : c.fxR) : c.fx - c.fxR;
+  const list = fxList(a, reg);
+  const allOn = list.length > 0 && list.every(x => fcfg[active][x.i][key]);
+  const nm = c.hdrDate ? "" : (c.hdr || "Column " + colName(ci));
+  ctx.innerHTML = `<div class="ch">Formula Remover · ${reg ? "Region section" : (hasReg ? "Branch section" : "This sheet")}</div><div class="opts">` +
+    `<button type="button" data-k="col" aria-pressed="${!!fs[key]}"${n ? "" : " disabled"}>This column: ${esc(nm)}<small>${n ? n + " formula" + (n > 1 ? "s" : "") + " here, keeps the values" : "No formulas here"}</small></button>` +
+    `<button type="button" data-k="all" aria-pressed="${allOn}"${list.length ? "" : " disabled"}>All columns in this section<small>${list.length} column${list.length === 1 ? "" : "s"} with formulas${reg ? "" : (hasReg ? " (Region not included)" : "")}</small></button></div>` +
+    `<div class="prow"><button type="button" class="sm" data-k="close">Close</button></div>`;
+}
+function openCtx(x, y, ci, ri){
+  closePop(); ctxSt = {ci, ri}; ctxT = Date.now(); drawCtx();
+  ctx.classList.remove("hidden");
+  const w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+  ctx.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
+}
+$("tbl").addEventListener("contextmenu", e => {
+  const el = e.target.closest("td[data-c], th[data-c]"); if(!el || !outs.length) return;
+  if(mode !== "fr"){
+    if(edIn) commitEdit();
+    const ri = el.dataset.r !== undefined ? +el.dataset.r : -1, a = an[active];
+    e.preventDefault(); e.stopPropagation(); closeCtx();
+    popReg = ri >= 0 && !!a.regionRow[ri] && a.secs.some(x => x.region);   /* Region row / Region heading */
+    popAt = {x:e.clientX, y:e.clientY};
+    selCol = +el.dataset.c; drawPop(); render();
+    return;
+  }
+  e.preventDefault(); e.stopPropagation();
+  openCtx(e.clientX, e.clientY, +el.dataset.c, el.dataset.r !== undefined ? +el.dataset.r : undefined);
+});
+ctx.addEventListener("click", e => {
+  e.stopPropagation();
+  const b = e.target.closest("button"); if(!b || !ctxSt || b.disabled) return;
+  if(b.dataset.k === "close"){ closeCtx(); return; }
+  const a = an[active], {ci, ri} = ctxSt, c = a.cols[ci];
+  const reg = (ri !== undefined && !!a.regionRow[ri]) || c.region, key = reg ? "rmR" : "rm";
+  if(b.dataset.k === "col") fcfg[active][ci][key] = !fcfg[active][ci][key];
+  else if(b.dataset.k === "all"){
+    const list = fxList(a, reg);
+    const on = !(list.length && list.every(x => fcfg[active][x.i][key]));
+    list.forEach(x => { fcfg[active][x.i][key] = on; });
+  }
+  drawCtx(); refresh();
+});
+document.addEventListener("click", () => { closePop(); closeCtx(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape"){ closePop(); closeCtx(); } });
+const reflow = () => { if(selCol >= 0){ if(popAt) closePop(); else placePop(); } };
+document.querySelector(".tablebox").addEventListener("scroll", reflow);
+document.querySelector(".tablebox").addEventListener("scroll", () => { if(Date.now() - ctxT > 400) closeCtx(); });
+addEventListener("scroll", reflow); addEventListener("resize", reflow);
+
+/* ===== TOTAL ROW: added under the last branch when the sheet has none ===== */
+const TOTRE = /^\s*(grand\s+)?total\s*$/i;
+const SKIPSUM = /^\s*(s\.?\s*no\.?|sl\.?\s*no\.?|sr\.?\s*no\.?|serial|rank|code|id)\s*$/i;
+function hasTotal(S, a){
+  const sec = a.secs[0];
+  for(let r = sec.s; r <= sec.e && r < S.rows.length; r++) if(S.rows[r].some(v => typeof v === "string" && TOTRE.test(v))) return true;
+  return false;
+}
+function buildTotal(si){
+  const S = sheets[si], a = an[si], sec = a.secs[0], bc = a.cols.find(c => c.branchCol);
+  if(!bc) return null;
+  const had = S.totAdded !== undefined, end = had ? S.totAdded - 1 : sec.e, idx = [];
+  for(let r = sec.s; r <= end; r++){ const t = S.rows[r][bc.i]; if(typeof t === "string" && t.trim() && !TOTRE.test(t)) idx.push(r); }
+  if(!idx.length) return null;
+  const L = idx[idx.length - 1], t = had ? S.totAdded : L + 1, outRow = t + 1, W = a.width;
+  const row = Array(W).fill(""), fxr = [], meta = [];
+  const nv = v => v && typeof v === "object" && "keep" in v ? v.keep : (typeof v === "number" ? v : null);
+  const isPct = c => c.pct > 0 || /%|percent|achiev/i.test(c.hdr);
+  const cols = a.cols.filter(c => c.i !== bc.i && !c.hdrDate && (c.numeric || c.pct > 0) && !SKIPSUM.test(c.hdr));
+  const sum = {};
+  cols.forEach(c => { let s = 0, n = 0; idx.forEach(r => { const v = nv(S.rows[r][c.i]); if(v !== null){ s += v; n++; } }); sum[c.i] = n ? s : null; });
+  const fm = (z, v) => { try{ return XLSX.SSF.format(z, v); }catch(e){ return String(v); } };
+  a.cols.forEach(c => { const lm = S.meta && S.meta[L] && S.meta[L][c.i]; if(lm && lm.x) meta[c.i] = {x:lm.x}; });
+  row[bc.i] = "Total";
+  cols.forEach(c => {
+    const lm = S.meta && S.meta[L] && S.meta[L][c.i];
+    if(isPct(c)){
+      const T = S.totPairs = S.totPairs || {}, mem = T[c.i], rc = k => k + (outRow - 0 === 0 ? "" : "");
+      const rngA = col => colName(col) + (sec.s + 1) + ":" + colName(col) + t;
+      let val = null, fx = "";
+      const weighted = base => {                         /* GP% total = sum(sales x GP%) / sum(sales) */
+        let sp = 0, sw = 0;
+        idx.forEach(r => { const g = nv(S.rows[r][c.i]), b = nv(S.rows[r][base]); if(g === null || b === null) return; sp += b * g; sw += b; });
+        if(!sw) return false;
+        val = rnd(sp / sw, 10);
+        fx = "SUMPRODUCT(" + rngA(base) + "," + rngA(c.i) + ")/SUMPRODUCT(" + rngA(base) + ",--ISNUMBER(" + rngA(c.i) + "))";
+        return true;
+      };
+      const ratio = (x, y, k) => {                       /* % total = sum(x) / sum(y) */
+        if(sum[x] === null || !sum[y]) return false;
+        val = rnd(k * sum[x] / sum[y], 10);
+        fx = colName(x) + outRow + "/" + colName(y) + outRow + (k === 100 ? "*100" : "");
+        return true;
+      };
+      if(mem && mem.w !== undefined) weighted(mem.w);
+      else {
+        let hit = mem && mem.x !== undefined ? {x:mem.x, y:mem.y, k:mem.k} : null;
+        if(!hit){
+          const oth = cols.filter(o => o.i !== c.i && !isPct(o));
+          const test = (x, y, k) => { let ok = 0; for(const r of idx){ const pv = nv(S.rows[r][c.i]), xv = nv(S.rows[r][x.i]), yv = nv(S.rows[r][y.i]); if(pv === null || xv === null || yv === null || yv === 0) continue; if(Math.abs(pv - k * xv / yv) > (k === 1 ? 0.0006 : 0.06)) return 0; ok++; } return ok; };
+          const need = Math.min(2, idx.length);
+          for(const x of oth){ for(const y of oth){ if(x.i === y.i || hit) continue; for(const k of [1, 100]){ if(!hit && test(x, y, k) >= need) hit = {x:x.i, y:y.i, k}; } } }
+          if(hit) T[c.i] = hit;
+        }
+        if(hit) ratio(hit.x, hit.y, hit.k);
+        else {
+          let base = null; for(let q = c.i - 1; q >= 0 && base === null; q--){ const o = cols.find(z => z.i === q && !isPct(z)); if(o) base = o.i; }
+          if(base !== null && weighted(base)) T[c.i] = {w:base};
+        }
+      }
+      if(val === null) return;
+      let z = ""; idx.some(r => { const q = S.rows[r][c.i]; if(q && typeof q === "object" && q.z){ z = q.z; return true; } return false; });
+      z = z || (lm && lm.z) || "";
+      row[c.i] = z && idx.some(r => { const q = S.rows[r][c.i]; return q && typeof q === "object"; }) ? {keep:val, z} : val;
+      fxr[c.i] = fx;
+      meta[c.i] = Object.assign(meta[c.i] || {}, z ? {z, w:fm(z, val)} : {});
+    } else if(sum[c.i] !== null){
+      const val = rnd(sum[c.i], 8), L0 = colName(c.i);
+      row[c.i] = val; fxr[c.i] = "SUM(" + L0 + (sec.s + 1) + ":" + L0 + t + ")";
+      if(lm && lm.z && lm.z !== "General") meta[c.i] = Object.assign(meta[c.i] || {}, {z:lm.z, w:fm(lm.z, val)});
+    }
+  });
+  return {t, row, fxr, meta};
+}
+function addTotalRow(si){
+  const S = sheets[si];
+  if(S.totAdded !== undefined || hasTotal(S, an[si])) return false;
+  const b = buildTotal(si); if(!b) return false;
+  const t = b.t, ins = (arr, val) => { if(!arr) return; while(arr.length < t) arr.push(undefined); arr.splice(t, 0, val); };
+  ins(S.rows, b.row); ins(S.fx, b.fxr); ins(S.rn, null); ins(S.meta, b.meta);
+  if(S.lay){ ins(S.lay.rh, undefined); ins(S.lay.rhid, undefined); ins(S.lay.mgRow, undefined);
+    S.lay.mgHead.forEach(m => { if(m.r0 >= t) m.r0++; if(m.r1 >= t) m.r1++; }); }
+  S.totAdded = t;
+  an[si] = analyze(S.rows, MAP, S.fx);
+  return true;
+}
+function removeTotalRow(si){
+  const S = sheets[si], t = S.totAdded; if(t === undefined) return;
+  const del = arr => { if(arr && arr.length > t) arr.splice(t, 1); };
+  del(S.rows); del(S.fx); del(S.rn); del(S.meta);
+  if(S.lay){ del(S.lay.rh); del(S.lay.rhid); del(S.lay.mgRow);
+    S.lay.mgHead.forEach(m => { if(m.r0 > t) m.r0--; if(m.r1 > t) m.r1--; }); }
+  delete S.totAdded;
+  an[si] = analyze(S.rows, MAP, S.fx);
+}
+function refreshTotal(si){
+  const S = sheets[si]; if(S.totAdded === undefined) return;
+  const b = buildTotal(si); if(!b) return;
+  S.rows[b.t] = b.row; S.fx[b.t] = b.fxr; S.meta[b.t] = b.meta;
+}
+const frSetAll = on => { if(mode !== "fr") return; fcfg.forEach(sheet => sheet.forEach(f => { f.rm = on; f.rmR = on; })); closeCtx(); refresh(); };
+$("frAll").onclick = () => frSetAll(true);
+$("frNone").onclick = () => frSetAll(false);
+$("optTotal").onchange = e => {
+  if(mode !== "bf") return;
+  if(pend.size) saveEdits();
+  sheets.forEach((S, i) => e.target.checked ? addTotalRow(i) : removeTotalRow(i));
+  refresh();
+};
+/* ===== AUTO WIDTH: every column is widened to fit its longest text ===== */
+const estPx = (t, bold) => Math.min(360, Math.ceil(String(t).length * (bold ? 7.8 : 7.2) + 14));
+function fitWidths(i){
+  const o = outs[i], a = an[i], W = o.width, fit = Array(W).fill(0), from = Math.max(a.hRow, 0), lim = Math.min(o.cells.length, from + 4000);
+  for(let ri = from; ri < lim; ri++){
+    const r = o.cells[ri]; if(r.hid) continue;
+    let ne = 0; for(let c = 0; c < W; c++) if(r[c] && String(shown(r[c]) ?? "") !== "") ne++;
+    if(ne <= 1) continue;                       /* a lone title / note spills over, it should not widen the column */
+    const skip = new Set(); (r.mg || []).forEach(m => { for(let c = m.c0; c <= m.c1; c++) skip.add(c); });
+    for(let c = 0; c < W; c++){
+      if(skip.has(c) || !r[c]) continue;
+      const t = String(shown(r[c]) ?? ""); if(!t) continue;
+      const e = estPx(t, ri === a.hRow); if(e > fit[c]) fit[c] = e;
+    }
+  }
+  return fit;
+}
+
+/* ---- compute + draw ---- */
+function refresh(){
+  if(!sheets.length) return;
+  outs = sheets.map((s,i) => transform(s.rows, MAP, cfgs[i], an[i], s.fx, fcfg[i], s, mode, rcfgs[i]));
+  outs.forEach((o,i) => applySort(o, an[i], [...sortSet[i]].map(([c, d]) => ({i:c, desc:d === "desc"})), rsort[i]));
+  const tot = {fixed:0, ok:0, unk:0, round:0, cur:0, conv:0, fx:0, bad:0, noval:0};
+  outs.forEach(o => { for(const x in tot) tot[x] += o.k[x]; });
+  $("nChanged").textContent = tot.fixed;
+  $("nOk").textContent = tot.ok;
+  $("nUnk").textContent = tot.unk;
+  $("nRound").textContent = tot.round;
+  $("nCur").textContent = tot.cur;
+  $("nConv").textContent = tot.conv;
+  $("nFx").textContent = tot.fx;
+  $("nBad").textContent = tot.bad;
+  const TOTAL = new Set(DEFAULTS.map(b => b[1])).size;
+  const seen = new Set(); outs.forEach(o => o.found.forEach(n => seen.add(n)));
+  const allFound = mode !== "fr" && seen.size >= TOTAL;
+  const allOk = mode !== "fr" && !allFound && tot.fixed === 0 && tot.unk === 0 && tot.ok > 0;
+  const ab = $("allOk");
+  ab.classList.toggle("hidden", !(allFound || allOk));
+  if(allFound) ab.textContent = "All " + TOTAL + " branches found";
+  else if(allOk) ab.textContent = tot.ok === 1 ? "Branch is correct" : "All " + tot.ok + " branches are correct";
+  let vis = 0;
+  document.querySelectorAll("#stats .stat").forEach(el => {
+    const k = el.dataset.k, n = {c:tot.fixed, o:tot.ok, u:tot.unk, m:tot.cur, l:tot.conv, r:tot.round, f:tot.fx, b:tot.bad}[k];
+    const hide = n === 0 || k === "o" || (k === "u" && allFound);
+    el.classList.toggle("hidden", hide); if(!hide) vis++;
+  });
+  $("stats").classList.toggle("hidden", vis === 0);
+  updEditBar();
+  const rsec = an[active].secs.filter(x => x.region), rb = $("regBox");
+  rb.classList.toggle("hidden", !rsec.length || mode === "fr");
+  if(rsec.length && mode !== "fr"){
+    const S0 = sheets[active], first = S0.rn[rsec[0].hdr], last = S0.rn[rsec[rsec.length - 1].e];
+    let nr = 0; rsec.forEach(x => { for(let r = x.s; r <= x.e; r++) if(S0.rows[r].some(v => v !== "" && v !== undefined)) nr++; });
+    $("regInfo").textContent = "Found at Excel rows " + first + " to " + last + " (" + nr + " rows). It is handled separately: kept below the branches, names not corrected or flagged, and not sorted unless you tick it or pick a column (click a column letter → Sort Region section).";
+    $("regSort").checked = !!rsort[active];
+  }
+  const u = mode === "fr" ? [] : outs[active].unk;
+  $("unkBox").classList.toggle("hidden", !u.length || allFound);
+  $("unkList").innerHTML = u.slice(0,60).map(([t,n]) => `<span>${esc(t)}${n>1?" ×"+n:""}</span>`).join("") + (u.length > 60 ? `<span>+${u.length-60} more</span>` : "");
+  render();
+}
+
+/* FIX: options always work when ticked (old code silently disabled them) */
+const optOn = id => id === "optChg" ? ($(id).checked && mode !== "fr") : $(id).value;
+
+const shown = c => c.txt !== undefined ? c.txt : (c.s !== "changed" && c.m && c.m.w !== undefined ? c.m.w : fmt(c.v));
+$("optBorder").onchange = $("optCenter").onchange = $("optChg").onchange = () => { if(outs.length) render(); };
+function render(){
+  const tbl = $("tbl");
+  tbl.classList.toggle("bord", optOn("optBorder") === "all");
+  tbl.classList.toggle("nob", optOn("optBorder") === "none");
+  tbl.classList.toggle("ctr", optOn("optCenter") === "center");
+  tbl.classList.toggle("lft", optOn("optCenter") === "left");
+  tbl.classList.toggle("hl", optOn("optChg"));
+  const o = outs[active], a = an[active], cf = cfgs[active], S = sheets[active], lay = S.lay || {};
+  if(!o || o.cells.length <= a.start){ tbl.style.width = ""; tbl.innerHTML = '<tr><td class="msg">This sheet is empty.</td></tr>'; return; }
+  const fit = fitWidths(active), W = o.width, cwd = i => Math.max((lay.cw && lay.cw[i]) || 64, fit[i] || 0), isVis = [], vis = [];
+  for(let i = 0; i < W; i++){ isVis[i] = !(lay.hid && lay.hid[i]); if(isVis[i]) vis.push(i); }
+  const GUT = 44, total = GUT + vis.reduce((n, i) => n + cwd(i), 0);
+  tbl.style.width = total + "px";
+  let h = '<colgroup><col style="width:' + GUT + 'px">' + vis.map(i => '<col style="width:' + cwd(i) + 'px">').join("") + "</colgroup>";
+  h += '<tr class="ctl"><th class="rn"></th>' + vis.map(i => {
+    const col = a.cols[i], nm = col.hdrDate ? "" : (col.hdr || ""), label = esc(colName(i) + (nm && cwd(i) >= 105 ? " · " + nm : ""));
+    const fxB = mode === "fr" && col.fx ? ((col.region ? fcfg[active][i].rmR : (fcfg[active][i].rm || fcfg[active][i].rmR)) ? "ƒ✕" : "ƒ") : "";
+    const sd = mode !== "fr" ? sortSet[active].get(i) : "";
+    const rs = mode !== "fr" && rsort[active] && rsort[active].i === i ? rsort[active] : null;
+    const b = [sd ? (sd === "asc" ? "↑" : "↓") : "", rs ? "R" + (rs.desc ? "↓" : "↑") : "", mode !== "fr" && col.numeric ? badge(cf[i]) : "", mode !== "fr" && col.numeric && rcfgs[active] && badge(rcfgs[active][i]) ? "R:" + badge(rcfgs[active][i]) : "", fxB].filter(Boolean).join(" ");
+    const clickable = mode === "fr" ? col.fx > 0 : true;
+    if(!clickable) return `<th data-c="${i}"><span class="thp" title="${esc(nm)}">${label}</span></th>`;
+    return `<th data-c="${i}"><button type="button" class="th${i===selCol?" on":""}${b?" cfg":""}" data-c="${i}" title="${esc(nm || colName(i))}" aria-label="${esc(nm || colName(i))} options"><span>${label}</span>${b ? `<i>${b}</i>` : ""}<em>▾</em></button></th>`;
+  }).join("") + "</tr>";
+  const lim = Math.min(o.cells.length, a.start + 500), cov = new Set(), hl = optOn("optChg");
+  for(let ri = 0; ri < lim; ri++){
+    const r = o.cells[ri]; if(r.hid) continue;
+    const spans = new Map();
+    (r.mg || []).forEach(m => spans.set(m.c0, {cs:m.c1 - m.c0 + 1, rs:1}));
+    if(ri < a.start && lay.mgHead) lay.mgHead.forEach(m => { if(m.r0 === ri){ const r1 = Math.min(m.r1, a.start - 1); spans.set(m.c0, {cs:m.c1 - m.c0 + 1, rs:Math.max(1, r1 - m.r0 + 1)}); } });
+    spans.forEach((sp, c0) => { for(let rr = 0; rr < sp.rs; rr++) for(let cc = 0; cc < sp.cs; cc++) if(rr || cc) cov.add((ri + rr) + ":" + (c0 + cc)); });
+    let tds = '<td class="rn">' + (ri + ((S.rn && S.rn[0]) || 1)) + "</td>";
+    for(const i of vis){
+      if(cov.has(ri + ":" + i)) continue;
+      const c = r[i] || {v:"", s:"other"}, sp = spans.get(i), xs = xfCss(S.st, c.m && c.m.x), pv = pend.get(pk(r.ri, i));
+      const txt = pv !== undefined ? pv : String(shown(c) ?? "");
+      const numeric = pv !== undefined ? typeof toVal(pv) === "number" : (typeof c.v === "number" || c.v instanceof Date), cls = [];
+      if(numeric && !xs.h) cls.push("nm");
+      if(xs.wrap) cls.push("wr");
+      else if(!numeric && txt !== "" && !sp){
+        const emp = k => { const q = r[k]; return !!q && isVis[k] && !cov.has(ri + ":" + k) && String(shown(q) ?? "") === ""; };
+        const al = xs.h || "left";
+        if((al === "left" && emp(i + 1)) || (al === "right" && emp(i - 1)) || (al === "center" && emp(i - 1) && emp(i + 1))) cls.push("sp");
+      }
+      if(i === selCol) cls.push("selc");
+      if(pv !== undefined) cls.push("edt");
+      if(S.totAdded !== undefined && r.ri === S.totAdded){ cls.push("tot"); }
+      if(selCell && selCell.r === r.ri && selCell.c === i) cls.push("cur");
+      let ttl = "";
+      if(c.rmf){ cls.push("chg"); ttl = "Formula removed (value kept)"; }
+      else if(c.f){ cls.push("fxk"); ttl = "Formula: =" + c.f; }
+      if(S.totAdded !== undefined && r.ri === S.totAdded && !ttl) ttl = "Total row added automatically";
+      if(c.s === "changed"){ cls.push("chg"); ttl = "was: " + (c.old !== undefined ? c.old : ""); }
+      else if(c.s === "unk"){ cls.push("ubr"); ttl = "Not in branch list"; }
+      let cs = 1;
+      if(sp){ cs = 0; for(let k = i; k < i + sp.cs; k++) if(isVis[k]) cs++; }
+      let ind = "";
+      if(mode !== "fr" && pv === undefined){
+        if(ri === a.hRow){ const d = sortSet[active].get(i); if(d) ind = d === "asc" ? " ↑" : " ↓"; }
+        else if(a.hdrRows.has(ri) && a.regionRow[ri]){ const q = rsort[active]; if(q && typeof q === "object" && q.i === i) ind = q.desc ? " ↓" : " ↑"; }
+      }
+      const body = (pv === undefined && hl && c.s === "changed" && c.old !== undefined ? "<s>" + esc(c.old) + "</s>" + esc(txt) : esc(txt)) + esc(ind);
+      tds += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + (sp && sp.rs > 1 ? ' rowspan="' + sp.rs + '"' : "") +
+        (cls.length ? ' class="' + cls.join(" ") + '"' : "") + (xs.style ? ' style="' + xs.style + '"' : "") + (ttl ? ' title="' + esc(ttl) + '"' : "") + ' data-r="' + ri + '" data-o="' + r.ri + '" data-c="' + i + '">' + body + "</td>";
+    }
+    h += "<tr" + (r.h ? ' style="height:' + r.h + 'px"' : "") + ">" + tds + "</tr>";
+  }
+  if(o.cells.length > lim) h += '<tr><td class="msg" colspan="' + (vis.length + 1) + '">Showing first 500 data rows. Download has all rows.</td></tr>';
+  tbl.innerHTML = h;
+  if(selCol >= 0) placePop();
+}
+
+/* ---- EXCEL-LIKE EDITING ----
+   click = select, double-click / Enter / F2 / start typing = edit, Enter = down, Tab = right,
+   arrows = move, Delete = clear, Esc = cancel, Ctrl+S = save. Saved edits go into every download. */
+const pend = new Map();          /* "sheet:row:col" -> typed text (not saved yet) */
+let selCell = null, savedN = 0, edIn = null;
+const tblEl = $("tbl");
+const pk = (r, c) => active + ":" + r + ":" + c;
+const rawText = v => v && typeof v === "object" && "keep" in v ? String(v.keep) : v instanceof Date ? fmt(v) : String(v ?? "");
+function toVal(t){
+  const x = String(t).trim();
+  return /^-?\d+(\.\d+)?$/.test(x) && x.length < 16 ? Number(x) : String(t);
+}
+function updEditBar(){
+  const n = pend.size;
+  $("edSave").disabled = $("edDrop").disabled = !n;
+  $("editInfo").innerHTML = n ? `<b>${n} unsaved edit${n > 1 ? "s" : ""}</b> · click Save (or Ctrl+S) so they go into the download.`
+    : (savedN ? `✓ ${savedN} edit${savedN > 1 ? "s" : ""} saved (in downloads). ` : "") + "Double-click a cell to edit, or select it and type. Enter = down · Tab = right · Delete = clear · Esc = cancel.";
+}
+function saveEdits(){
+  if(edIn) commitEdit();
+  if(!pend.size) return;
+  const touched = new Set();
+  pend.forEach((t, k) => {
+    const [si, ri, c] = k.split(":").map(Number), S = sheets[si];
+    if(!S || !S.rows[ri]) return;
+    while(S.rows[ri].length <= c) S.rows[ri].push("");
+    S.fx = S.fx || [];
+    if(String(t).startsWith("=") && t.length > 1){ (S.fx[ri] = S.fx[ri] || [])[c] = t.slice(1); S.rows[ri][c] = ""; }
+    else { S.rows[ri][c] = toVal(t); if(S.fx[ri]) delete S.fx[ri][c]; }
+    const m = S.meta && S.meta[ri] && S.meta[ri][c];
+    if(m){ delete m.w; if(typeof S.rows[ri][c] !== "number") delete m.z; }
+    touched.add(si); savedN++;
+  });
+  pend.clear();
+  touched.forEach(si => { refreshTotal(si); an[si] = analyze(sheets[si].rows, MAP, sheets[si].fx); });
+  refresh();
+}
+function cellTd(){ return selCell ? tblEl.querySelector(`td[data-o="${selCell.r}"][data-c="${selCell.c}"]`) : null; }
+function markSel(){
+  tblEl.querySelectorAll("td.cur").forEach(x => x.classList.remove("cur"));
+  const t = cellTd(); if(t){ t.classList.add("cur"); t.scrollIntoView({block:"nearest", inline:"nearest"}); }
+}
+function startEdit(seed){
+  const td = cellTd(); if(!td || edIn) return;
+  const S = sheets[active], k = pk(selCell.r, selCell.c), f = S.fx && S.fx[selCell.r] && S.fx[selCell.r][selCell.c];
+  const cur = pend.has(k) ? pend.get(k) : f ? "=" + f : rawText(S.rows[selCell.r] && S.rows[selCell.r][selCell.c]);
+  const inp = edIn = document.createElement("input");
+  inp.className = "ed"; inp.value = seed !== undefined ? seed : cur; inp.dataset.orig = cur;
+  td.appendChild(inp); inp.focus();
+  if(seed === undefined) inp.select();
+  inp.onkeydown = ev => {
+    ev.stopPropagation();
+    if(ev.key === "Enter"){ ev.preventDefault(); commitEdit(); move(ev.shiftKey ? -1 : 1, 0); }
+    else if(ev.key === "Tab"){ ev.preventDefault(); commitEdit(); move(0, ev.shiftKey ? -1 : 1); }
+    else if(ev.key === "Escape"){ ev.preventDefault(); cancelEdit(); }
+  };
+  inp.onblur = () => { if(edIn === inp) commitEdit(); };
+  inp.onclick = inp.ondblclick = ev => ev.stopPropagation();
+}
+function commitEdit(){
+  if(!edIn) return;
+  const inp = edIn; edIn = null;
+  if(inp.value !== inp.dataset.orig) pend.set(pk(selCell.r, selCell.c), inp.value);
+  inp.remove(); render(); updEditBar();
+}
+function cancelEdit(){ if(!edIn) return; const inp = edIn; edIn = null; inp.remove(); }
+function move(dr, dc){
+  const o = outs[active]; if(!selCell || !o) return;
+  let idx = o.cells.findIndex(r => r.ri === selCell.r);
+  if(dr){
+    do { idx += dr; } while(idx >= 0 && idx < o.cells.length && o.cells[idx].hid);
+    if(idx >= 0 && idx < o.cells.length) selCell.r = o.cells[idx].ri;
+  }
+  if(dc) selCell.c = Math.max(0, Math.min(o.width - 1, selCell.c + dc));
+  markSel();
+}
+function preDl(){ if(pend.size && confirm(pend.size + " unsaved edit(s). Save them so they are in the download?")) saveEdits(); }
+tblEl.addEventListener("click", e => {
+  const td = e.target.closest("td[data-o]"); if(!td) return;
+  if(edIn) commitEdit();
+  selCell = {r:+td.dataset.o, c:+td.dataset.c}; markSel();
+  const a = an[active], ri = +td.dataset.r, c = +td.dataset.c;
+  if(mode !== "fr" && a && (ri === a.hRow || a.hdrRows.has(ri))){
+    e.stopPropagation(); closeCtx();
+    const reg = !!a.regionRow[ri];
+    if(selCol === c && popReg === reg && !pop.classList.contains("hidden")){ closePop(); return; }
+    popReg = reg; popAt = {x:e.clientX, y:e.clientY}; selCol = c; drawPop(); render();
+  }
+});
+tblEl.addEventListener("dblclick", e => {
+  const td = e.target.closest("td[data-o]"); if(!td) return;
+  if(selCol >= 0) closePop();
+  selCell = {r:+td.dataset.o, c:+td.dataset.c}; markSel(); startEdit();
+});
+document.addEventListener("keydown", e => {
+  if($("result").classList.contains("hidden") || edIn) return;
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s"){ e.preventDefault(); saveEdits(); return; }
+  if(!selCell || (e.target.matches && e.target.matches("input,select,textarea,button"))) return;
+  const mv = {ArrowDown:[1,0], ArrowUp:[-1,0], ArrowLeft:[0,-1], ArrowRight:[0,1], Tab:[0, e.shiftKey ? -1 : 1]}[e.key];
+  if(mv){ e.preventDefault(); move(mv[0], mv[1]); return; }
+  if(e.key === "Enter" || e.key === "F2"){ e.preventDefault(); startEdit(); return; }
+  if(e.key === "Delete" || e.key === "Backspace"){ e.preventDefault(); pend.set(pk(selCell.r, selCell.c), ""); render(); updEditBar(); return; }
+  if(e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); startEdit(e.key); }
+});
+$("edSave").onclick = e => { e.stopPropagation(); saveEdits(); };
+$("edDrop").onclick = e => { e.stopPropagation(); pend.clear(); render(); updEditBar(); };
+
+/* ===================== MERGER ===================== */
+/* every cell keeps the look it had in its own Excel: fill, font (e.g. Aptos Narrow), borders, alignment, number format, widths, row heights, merges */
+const MG = {base:null, files:[], gap:1, nid:1, useBase:true};
+const MGCOL = ["#4f6bed","#2f9e6e","#d9822b","#d64c5a","#8e5bd9","#1c9aa8","#c2548a"];
+const mgSty = (S, x) => { x = x | 0; const o = xfCss(S.st, x); return {css:o.style, h:o.h, wrap:o.wrap, xs:xfStyle(S.st, x)}; };
+let mgDsty = null;
+const mgBlank = () => ({v:"", z:"", w:"", sty:mgDsty || (MG.base ? MG.base.dsty : null)});
+const mgInk = hex => { const n = parseInt(hex.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)); return L > 150 ? "#000000" : "#ffffff"; };
+/* base = the Branch Fix result exactly as shown (fixed names, sorted, edits) with its own styles */
+function buildBase(){
+  if(!MG.useBase || !docs.bf) return {empty:true, rows:[], W:1, hRow:-1, bi:0, keys:new Map(), name:"", dsty:{css:"", h:"", wrap:false, xs:null}, cw:[0], rh:[], merges:[]};
+  if(!useDoc("bf")) return null;
+  refresh();
+  const o = outs[active], a = an[active], S = sheets[active], lay = S.lay || {}, bc = a.cols.find(c => c.branchCol);
+  if(!bc) return null;
+  const W = o.width;
+  const rows = o.cells.map(r => Array.from({length:W}, (_, i) => { const c = r[i] || {v:""}; return {v:c.v, z:c.z || (c.m && c.m.z) || "", w:String(shown(c) ?? ""), sty:mgSty(S, c.m && c.m.x)}; }));
+  const keys = new Map(), sec = a.secs[0], merges = [];
+  for(let ri = sec.s; ri <= sec.e; ri++){ const c = o.cells[ri][bc.i]; if(c && (c.s === "ok" || c.s === "changed")) keys.set(key(c.v), ri); }
+  o.cells.forEach((r, ri) => (r.mg || []).forEach(m => merges.push({r0:ri, c0:m.c0, r1:ri, c1:m.c1})));
+  (lay.mgHead || []).forEach(m => { if(m.r0 < a.start) merges.push({r0:m.r0, c0:m.c0, r1:Math.min(m.r1, a.start - 1), c1:m.c1}); });
+  return {rows, W, hRow:a.hRow, bi:bc.i, keys, name:docs.bf.name, dsty:mgSty(S, 0), cw:Array.from({length:W}, (_, i) => (lay.cw && lay.cw[i]) || 0), rh:o.cells.map(r => r.h || 0), merges};
+}
+/* read one added Excel: find branch column, fix names, split by "Group" column (e.g. OVEN) */
+function mgParse(sh, fname){
+  const blocks = [];
+  sh.forEach(S => {
+    if(!S.rows.length) return;
+    const a = analyze(S.rows, MAP, S.fx), bc = a.cols.find(c => c.branchCol); if(!bc) return;
+    const gc = a.cols.find(c => !c.branchCol && /group/i.test(c.hdr));
+    let title = "";
+    for(let r = 0; r < Math.max(a.hRow, 0); r++){ const vals = S.rows[r].filter(v => v !== "" && v !== undefined); if(vals.length === 1 && typeof vals[0] === "string"){ title = vals[0].trim(); break; } }
+    const groups = new Map(); let unk = 0, dup = 0;
+    for(let ri = a.start; ri < S.rows.length; ri++){
+      if(a.hdrRows.has(ri) || a.regionRow[ri]) continue;
+      const t = S.rows[ri][bc.i]; if(typeof t !== "string" || !t.trim()) continue;
+      const nm = lookup(MAP, t.trim()); if(!nm){ unk++; continue; }
+      const g = gc ? String(S.rows[ri][gc.i] ?? "").trim() : "";
+      const label = gc ? (g || "(no group)") : (title || (sh.length > 1 ? S.name : fname.replace(/\.[^.]+$/, "")));
+      if(!groups.has(label)) groups.set(label, new Map());
+      const k = key(nm), m = groups.get(label);
+      if(m.has(k)){ dup++; continue; }
+      m.set(k, ri);
+    }
+    groups.forEach((rowsMap, label) => {
+      const used = [...rowsMap.values()], cols = [];
+      a.cols.forEach(c => {
+        if(c.i === bc.i || (gc && c.i === gc.i)) return;
+        if(!used.some(ri => { const v = S.rows[ri][c.i]; return v !== "" && v !== undefined && v !== null; })) return;
+        const cells = new Map();
+        rowsMap.forEach((ri, k) => {
+          const v = S.rows[ri][c.i], m = S.meta && S.meta[ri] && S.meta[ri][c.i], sty = mgSty(S, m && m.x);
+          let cell;
+          if(v && typeof v === "object" && "keep" in v){ let w = m && m.w; if(w === undefined){ try{ w = XLSX.SSF.format(v.z, v.keep); }catch(e){ w = String(v.keep); } } cell = {v:v.keep, z:v.z || "", w:String(w), sty}; }
+          else cell = {v:v === undefined ? "" : v, z:(m && m.z) || "", w:m && m.w !== undefined ? String(m.w) : String(fmt(v) ?? ""), sty};
+          cells.set(k, cell);
+        });
+        const hm = a.hRow >= 0 && S.meta && S.meta[a.hRow] && S.meta[a.hRow][c.i];
+        cols.push({hdr:c.hdr || colName(c.i), cells, hsty:a.hRow >= 0 ? mgSty(S, hm && hm.x) : null, w:(S.lay && S.lay.cw && S.lay.cw[c.i]) || 0});
+      });
+      const map = new Map(); rowsMap.forEach((ri, k) => map.set(k, lookup(MAP, String(S.rows[ri][bc.i]).trim())));
+      const first = used[0], bm = S.meta && S.meta[first] && S.meta[first][bc.i], bhm = a.hRow >= 0 && S.meta && S.meta[a.hRow] && S.meta[a.hRow][bc.i];
+      blocks.push({group:label, cols, map, unk, dup, bsty:mgSty(S, bm && bm.x), bhsty:a.hRow >= 0 ? mgSty(S, bhm && bhm.x) : null, bw:(S.lay && S.lay.cw && S.lay.cw[bc.i]) || 0});
+    });
+  });
+  return blocks;
+}
+/* base columns | empty | block 1 | empty | block 2 ...  rows lined up by branch */
+function mgBuild(){
+  const B0 = MG.base; if(!B0) return null;
+  let B = B0;
+  if(B0.empty){   /* no Branch Fix data: Branch column built from the added files */
+    const f0 = MG.files.flatMap(f => f.blocks).find(b => b.cols.length);
+    B = {...B0, rows:[[{v:"Branch", z:"", w:"Branch", sty:(f0 && f0.bhsty) || B0.dsty}]], cw:[f0 ? f0.bw : 0], rh:[0], hRow:0, dsty:(f0 && f0.bsty) || B0.dsty};
+  }
+  mgDsty = B.dsty;
+  const off = B.hRow < 0 ? 1 : 0, hRow = B.hRow < 0 ? 0 : B.hRow;
+  const rows = B.rows.map(r => r.slice()), rh = (off ? [0] : []).concat(B.rh), cw = B.cw.slice();
+  if(off) rows.unshift(Array.from({length:B.W}, mgBlank));
+  const merges = B.merges.map(m => ({r0:m.r0 + off, c0:m.c0, r1:m.r1 + off, c1:m.c1}));
+  const bkeys = new Map([...B.keys].map(([k, v]) => [k, v + off]));
+  let width = B.W; const extra = new Map(), missing = new Map(), act = [];
+  MG.files.forEach(f => f.blocks.forEach(b => { if(b.cols.length) act.push({f, b}); }));
+  act.forEach(({b}) => b.map.forEach((nm, k) => { if(!bkeys.has(k) && !missing.has(k)) missing.set(k, nm); }));
+  if(missing.size){
+    if(!B0.empty){ rows.push(Array.from({length:B.W}, mgBlank)); rh.push(0); }
+    missing.forEach((nm, k) => { const r = Array.from({length:B.W}, mgBlank); r[B.bi] = Object.assign(mgBlank(), {v:nm, w:nm, sty:B0.empty ? B.dsty : rows[Math.min(B.keys.size ? [...B.keys.values()][0] + off : hRow + 1, rows.length - 1)][B.bi].sty}); extra.set(k, rows.length); rows.push(r); rh.push(0); });
+  }
+  act.forEach(({f, b}) => {
+    for(let g = 0; g < MG.gap; g++){ cw[width++] = 18; }
+    b.cols.forEach(col => {
+      const c = width++, h = (b.group + " " + col.hdr).trim();
+      cw[c] = col.w || 0;
+      rows[hRow][c] = {v:h, z:"", w:h, sty:col.hsty || rows[hRow][B.bi].sty, color:f.colorSet ? f.color : null};
+      b.map.forEach((nm, k) => { const ri = bkeys.has(k) ? bkeys.get(k) : extra.get(k), cell = col.cells.get(k); if(ri !== undefined && cell) rows[ri][c] = cell; });
+    });
+  });
+  rows.forEach(r => { for(let i = 0; i < width; i++) if(!r[i]) r[i] = mgBlank(); });
+  const fit = [];
+  rows.forEach((r, ri) => {
+    if(ri < hRow || r.filter(c => c.w !== "").length <= 1) return;
+    r.forEach((c, i) => { if(c.w === "") return; const e = estPx(c.w, ri === hRow); if(e > (fit[i] || 0)) fit[i] = e; });
+  });
+  for(let i = 0; i < width; i++) if(fit[i] && fit[i] > (cw[i] || 64)) cw[i] = fit[i];
+  return {rows, width, hRow, missing:B0.empty ? [] : [...missing.values()], baseW:B.W, cw, rh, merges};
+}
+function mgRender(){
+  const B = MG.base; if(!B) return;
+  $("mgBase").innerHTML = B.empty ? "<b>Merger only</b>: no Branch Fix data. Branches come from the Excel files you add. Each Excel keeps its own colors, fonts, borders and widths."
+    : "Base: <b>" + esc(B.name) + "</b> (Branch Fix data · " + B.keys.size + " branches). Each Excel keeps its own colors, fonts, borders and widths.";
+  $("mgList").innerHTML = MG.files.map(f => `<div class="pressed mgf" data-f="${f.id}"><div class="top"><input type="color" class="mgc" value="${f.color}" title="Optional: override this file's heading color (default = original Excel color)"><b>${esc(f.name)}</b><button type="button" class="sm" data-rm="${f.id}">✕ Remove</button></div>` +
+    f.blocks.map((b, bi) => {
+      const mt = [...b.map.keys()].filter(k => MG.base.keys.has(k)).length;
+      return `<div class="blk"><input type="text" class="mgg" data-b="${bi}" value="${esc(b.group)}" aria-label="Group name"><small>${MG.base.empty ? b.map.size + " branches" : mt + " matched · " + (b.map.size - mt) + " not in base"} · ${b.cols.length ? esc(b.cols.map(c => c.hdr).join(", ")) : "no value columns"}${b.unk ? " · " + b.unk + " unknown name(s) skipped" : ""}${b.dup ? " · " + b.dup + " duplicate(s) skipped" : ""}</small></div>`;
+    }).join("") + `</div>`).join("");
+  const g = mgBuild();
+  $("mgTitle").textContent = "2 · Merger" + (MG.files.length ? " · " + MG.files.length + " file" + (MG.files.length > 1 ? "s" : "") + " added" : "");
+  $("mgMiss").classList.toggle("hidden", !g.missing.length);
+  $("mgMissList").innerHTML = g.missing.slice(0, 60).map(n => `<span>${esc(n)}</span>`).join("");
+  let h = '<colgroup><col style="width:44px">' + Array.from({length:g.width}, (_, i) => `<col style="width:${g.cw[i] || 64}px">`).join("") + "</colgroup>";
+  h += "<tr><th></th>" + Array.from({length:g.width}, (_, i) => `<th>${colName(i)}</th>`).join("") + "</tr>";
+  const lim = Math.min(g.rows.length, 500);
+  for(let ri = 0; ri < lim; ri++){
+    h += `<tr${g.rh[ri] ? ` style="height:${g.rh[ri]}px"` : ""}><td class="rn">${ri + 1}</td>` + g.rows[ri].map((c, i) => {
+      const num = (typeof c.v === "number" || c.v instanceof Date) && !(c.sty && c.sty.h);
+      let st = c.sty ? c.sty.css : ""; if(c.color) st += `background:${c.color};color:${mgInk(c.color)};`; if(c.sty && c.sty.wrap) st += "white-space:pre-wrap;";
+      return `<td${num ? ' class="nm"' : ""}${st ? ` style="${st}"` : ""}>${esc(c.w)}</td>`;
+    }).join("") + "</tr>";
+  }
+  if(g.rows.length > lim) h += `<tr><td class="rn"></td><td colspan="${g.width}" style="color:#777">Showing first 500 rows. Download has all rows.</td></tr>`;
+  $("tblM").innerHTML = h;
+}
+function mgAddFiles(list){
+  [...list].forEach(f => parseFile(f, sh => {
+    const blocks = mgParse(sh, f.name);
+    if(!blocks.length){ alert("No branch column found in " + f.name); return; }
+    MG.files.push({id:MG.nid++, name:f.name, blocks, color:MGCOL[MG.files.length % MGCOL.length], colorSet:false});
+    mgRender();
+  }));
+}
+$("mgAdd").onclick = () => $("fileMg").click();
+$("fileMg").onchange = () => { const l = $("fileMg").files; if(l.length) mgAddFiles(l); $("fileMg").value = ""; };
+$("mgUseBase").onchange = e => { MG.useBase = e.target.checked && !!docs.bf; MG.base = buildBase(); if(MG.base) mgRender(); };
+$("mgGap").onchange = e => { MG.gap = +e.target.value; mgRender(); };
+$("mgBorder").onchange = () => {};
+$("mgList").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if(!b) return; MG.files = MG.files.filter(f => f.id !== +b.dataset.rm); mgRender(); });
+$("mgList").addEventListener("change", e => {
+  const box = e.target.closest("[data-f]"); if(!box) return;
+  const f = MG.files.find(x => x.id === +box.dataset.f); if(!f) return;
+  if(e.target.classList.contains("mgc")){ f.color = e.target.value; f.colorSet = true; }
+  else if(e.target.classList.contains("mgg")) f.blocks[+e.target.dataset.b].group = e.target.value.trim() || "Group";
+  mgRender();
+});
+function mgSheet(){
+  const g = mgBuild(), ws = XLSX.utils.aoa_to_sheet(g.rows.map(r => r.map(c => c.v)), {cellDates:true});
+  const bs = {style:"thin", color:{rgb:"000000"}}, bd = $("mgBorder").checked, wch = [], rows = [];
+  g.rows.forEach((r, ri) => {
+    if(g.rh[ri]) rows[ri] = {hpx:g.rh[ri]};
+    r.forEach((c, ci) => {
+      const ad = XLSX.utils.encode_cell({r:ri, c:ci}), base = c.sty && c.sty.xs, rich = !!(base && (base.fill || base.border));
+      let a = ws[ad];
+      if(!a && (rich || c.color)){ a = {t:"s", v:""}; ws[ad] = a; }
+      if(a){
+        if(c.z && a.t === "n") a.z = c.z; else if(c.v instanceof Date) a.z = c.z || "yyyy-mm-dd";
+        const stl = base ? {...base} : {};
+        if(c.color){ stl.fill = {patternType:"solid", fgColor:{rgb:c.color.slice(1).toUpperCase()}}; stl.font = {...(stl.font || {}), color:{rgb:mgInk(c.color) === "#000000" ? "000000" : "FFFFFF"}}; }
+        if(bd && (c.v !== "" || rich)) stl.border = {top:bs, bottom:bs, left:bs, right:bs};
+        if(Object.keys(stl).length) a.s = stl;
+      }
+      wch[ci] = Math.max(wch[ci] || 8, Math.min(String(c.w).length + 2, 40));
+    });
+  });
+  ws["!cols"] = wch.map((w, ci) => g.cw[ci] ? {wpx:g.cw[ci]} : {wch:w});
+  if(rows.length) ws["!rows"] = Array.from(rows, x => x || {});
+  if(g.merges.length) ws["!merges"] = g.merges.map(m => ({s:{r:m.r0, c:m.c0}, e:{r:m.r1, c:m.c1}}));
+  return ws;
+}
+$("mgX").onclick = () => {
+  if(!MG.base || needLib()) return;
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, mgSheet(), "Merged");
+  XLSX.writeFile(wb, "merged-branches.xlsx", {cellDates:true});
+};
+$("mgC").onclick = () => {
+  if(!MG.base || needLib()) return;
+  const ws = mgSheet();
+  for(const k in ws){ if(k[0] !== "!" && ws[k] && ws[k].t === "s") ws[k].v = guard(ws[k].v); }
+  save(new Blob(["\uFEFF" + XLSX.utils.sheet_to_csv(ws)], {type:"text/csv;charset=utf-8"}), "merged-branches.csv");
+};
+
+/* ---- downloads ---- */
+const needsGuard = t => /^[=@\t\r]/.test(t) || (/^[+\-]/.test(t) && !parseNum(t, true));
+const guard = t => typeof t === "string" && needsGuard(t) ? "'" + t : t;
+function fixF(f, from, to){
+  if(!from || from === to) return f;
+  return f.replace(/(?<![A-Za-z0-9_!.'"$])(\$?[A-Z]{1,3})(\d+)(?![\d(A-Za-z_])/g, (m, col, row) => +row === from ? col + to : m);
+}
+const aoa = i => outs[i].cells.map(r => r.map(c => c.v));
+function toSheet(i){
+  const o = outs[i], S = sheets[i], lay = S.lay || {}, st0 = an[i].start;
+  const fit = fitWidths(i), ws = XLSX.utils.aoa_to_sheet(aoa(i), {cellDates:true});
+  const wch = [], rows = [], merges = [], ca = optOn("optCenter"), ba = optOn("optBorder"), ctr = ca !== "keep", bd = ba !== "keep", bs = {style:"thin", color:{rgb:"000000"}};
+  o.cells.forEach((r, ri) => {
+    if(r.hid) rows[ri] = {hidden:true}; else if(r.h) rows[ri] = {hpx:r.h};
+    (r.mg || []).forEach(m => merges.push({s:{r:ri, c:m.c0}, e:{r:ri, c:m.c1}}));
+    r.forEach((c, ci) => {
+      let a = ws[XLSX.utils.encode_cell({r:ri, c:ci})];
+      /* empty cell still gets border/center when ticked */
+      if(!a && (bd || ctr || (c.m && c.m.x))){ a = {t:"s", v:""}; ws[XLSX.utils.encode_cell({r:ri, c:ci})] = a; }
+      if(a){
+        if(c.f) a.f = fixF(c.f, r.src, ri + 1);
+        const keepFmt = c.s !== "changed" && c.m && c.m.z;
+        if(c.z && a.t === "n") a.z = c.z;
+        else if(c.v instanceof Date) a.z = keepFmt || "yyyy-mm-dd";
+        else if(a.t === "n" && keepFmt) a.z = c.m.z;
+        const base = xfStyle(S.st, c.m && c.m.x), stl = base ? {...base} : {};
+        if(ca === "center") stl.alignment = {...(stl.alignment || {}), horizontal:"center", vertical:"center"};
+        else if(ca === "left") stl.alignment = {...(stl.alignment || {}), horizontal:"left"};
+        if(S.totAdded !== undefined && r.ri === S.totAdded) stl.font = {...(stl.font || {}), bold:true};
+        if(ba === "all") stl.border = {top:bs, bottom:bs, left:bs, right:bs};
+        else if(ba === "none") delete stl.border;
+        if(Object.keys(stl).length) a.s = stl;
+      }
+      const len = String(shown(c) ?? "").length;
+      wch[ci] = Math.max(wch[ci] || 8, Math.min(len + 2, 50));
+    });
+  });
+  (lay.mgHead || []).forEach(m => { if(m.r0 < st0) merges.push({s:{r:m.r0, c:m.c0}, e:{r:Math.min(m.r1, st0 - 1), c:m.c1}}); });
+  ws["!cols"] = wch.map((w, ci) => {
+    const px = lay.cw && lay.cw[ci], hd = !!(lay.hid && lay.hid[ci]);
+    return {wpx:Math.max(px || 64, fit[ci] || 0), hidden:hd};
+  });
+  if(rows.length) ws["!rows"] = Array.from(rows, x => x || {});
+  if(merges.length) ws["!merges"] = merges;
+  return ws;
+}
+function save(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const outName = () => mode === "fr" ? "formulas-removed" : "corrected-branches";
+function buildWb(){
+  const wb = XLSX.utils.book_new();
+  const used = new Set();
+  outs.forEach((o,i) => {
+    let n = sheets[i].name.replace(/[\\\/?*\[\]:]/g,"_").slice(0,31) || "Sheet" + (i+1);
+    while(used.has(n.toLowerCase())) n = n.slice(0,28) + "_" + (i+1);
+    used.add(n.toLowerCase());
+    XLSX.utils.book_append_sheet(wb, toSheet(i), n);
+  });
+  if(outs.some(o => o.cells.some(r => r.some(c => c.f)))) wb.Workbook = {CalcPr:{fullCalcOnLoad:true}};
+  return wb;
+}
+$("dlX").onclick = () => {
+  if(!outs.length || needLib()) return;
+  preDl();
+  XLSX.writeFile(buildWb(), outName() + ".xlsx", {cellDates:true});
+};
+$("dlC").onclick = () => {
+  if(!outs.length || needLib()) return;
+  preDl();
+  const ws = toSheet(active);
+  for(const k in ws){ if(k[0] !== "!" && ws[k] && ws[k].t === "s") ws[k].v = guard(ws[k].v); }
+  const csv = "\uFEFF" + XLSX.utils.sheet_to_csv(ws);
+  save(new Blob([csv], {type:"text/csv;charset=utf-8"}), outName() + ".csv");
+};
+$("dlT").onclick = () => {
+  if(!outs.length) return;
+  preDl();
+  const t = outs[active].cells.map(r => r.map(c => typeof c.v === "string" && c.txt === undefined ? guard(shown(c)) : shown(c)).join("\t")).join("\n");
+  save(new Blob([t], {type:"text/plain;charset=utf-8"}), outName() + ".txt");
+};
+</script>
+</body>
+</html>
