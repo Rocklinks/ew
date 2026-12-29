@@ -1,0 +1,71 @@
+name: Save branches and publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+concurrency: save-branches
+jobs:
+  save:
+    # only issues opened by the repository owner are accepted
+    if: github.event.issue.title == 'save-branches' && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Write branches into the page
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          new = json.loads(os.environ["BODY"])
+          page = open("formulize.html", encoding="utf-8").read()
+          mark = re.compile(r"/\*REGIONS\*/(.*?)/\*END\*/", re.S)
+          data = json.loads(mark.search(page).group(1))
+          key = lambda s: "".join(s.lower().split())
+          have = {key(b) for names in data.values() for b in names}
+          for region, names in new.items():
+              for b in names:
+                  if isinstance(b, str) and len(b) < 60 and key(b) not in have:
+                      data.setdefault(region, []).append(b)
+                      have.add(key(b))
+          text = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+          page = mark.sub(lambda m: "/*REGIONS*/" + text + "/*END*/", page, count=1)
+          open("formulize.html", "w", encoding="utf-8").write(page)
+          PY
+      - name: Commit and close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || { git commit -am "Update branches" && git push; }
+          gh issue close "$NUMBER"
+
+  publish:
+    needs: save
+    # after any normal upload, or after branches were saved
+    if: ${{ !cancelled() && (github.event_name != 'issues' || needs.save.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4

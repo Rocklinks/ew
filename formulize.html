@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Group-wise Target vs Sales</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+:root{--bg:#e6e9ef;--fg:#2b2f38;--mut:#6b7280;--red:#7b2cbf;--hi:#fff;--sh:#b8bec9;--line:#cfd4dc;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Segoe UI",Calibri,Arial,sans-serif}
+main{max-width:1000px;margin:auto;padding:1.4rem}
+h1{font-size:1.5rem;margin:.2rem 0;color:var(--red)}h2{font-size:1rem;color:var(--mut)}p{color:var(--mut)}
+.raise,.w{background:var(--bg);border-radius:18px;box-shadow:7px 7px 14px var(--sh),-7px -7px 14px var(--hi)}
+.bar{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem}
+.panel{padding:1rem 1.2rem;margin-bottom:1.2rem}
+button,label.btn{background:var(--bg);color:var(--red);border:0;padding:.65rem 1.2rem;border-radius:12px;font-weight:700;cursor:pointer;box-shadow:5px 5px 10px var(--sh),-5px -5px 10px var(--hi)}
+button:disabled{opacity:.45}input[type=file]{display:none}
+select,input,.inset{border:0;padding:.5rem .7rem;border-radius:10px;color:var(--fg);background:var(--bg);box-shadow:inset 3px 3px 6px var(--sh),inset -3px -3px 6px var(--hi)}
+input[type=color]{width:42px;height:34px;padding:2px;cursor:pointer}
+.chips{display:flex;gap:.45rem;flex-wrap:wrap}.chip{padding:.4rem .8rem;border-radius:20px;font-size:.8rem;cursor:pointer;box-shadow:3px 3px 6px var(--sh),-3px -3px 6px var(--hi)}.chip.sel{color:#fff;background:var(--red)}
+.colrow{display:grid;grid-template-columns:5.5rem 1fr;gap:.6rem;align-items:center;margin:.4rem 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:1.4rem}
+.w{overflow-x:auto;padding:.8rem}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+td,th{border:1px solid var(--line);padding:4px 7px;text-align:center}
+th,.h td{background:var(--red);color:#fff;font-weight:700}
+.grid2{max-height:360px;overflow:auto;margin-bottom:1rem}.grid2 th{position:sticky;top:0}
+td.low{color:#e00000;font-weight:700}
+#msg,#rl{color:var(--mut);font-size:.85rem}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>.tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}.tabs .sel{background:var(--red);color:#fff}td{white-space:nowrap}td.f{cursor:pointer}</style>
+</head><body><main>
+<h1>Branch formula adder</h1>
+<div class="bar"><label class="btn" for="f">Choose Excel</label><input id="f" type="file" accept=".xlsx,.xlsm"><button id="orig" hidden>Download Excel</button><span id="msg"></span></div>
+<div id="ask" class="raise panel" hidden></div>
+<p id="gh"></p>
+<div class="tabs" id="tabs"></div>
+<div id="fx"></div>
+<div class="w" id="view" hidden><table id="gt"></table></div>
+</main>
+<script>
+/* your GitHub repository */
+const REPO="Rocklinks/ew";
+/* branches saved inside this file (filled automatically) */
+const SAVED=/*REGIONS*/{}/*END*/;
+const $=id=>document.getElementById(id);
+const read=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
+const write=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+const nk=s=>String(s).toLowerCase().replace(/\s+/g,"");
+let R={};
+try{R=JSON.parse(read("regions","{}"))||{}}catch(e){}
+const known=()=>new Set(Object.values(R).flat().map(nk));
+function merge(from){const have=known();for(const k in from)for(const b of from[k])if(!have.has(nk(b))){(R[k]??=[]).push(b);have.add(nk(b))}}
+function keep(){write("regions",JSON.stringify(R))}
+/* link that asks GitHub Actions to write new branches into this file */
+function savePage(){const inside=new Set(Object.values(SAVED).flat().map(nk)),add={};
+ for(const k in R){const list=R[k].filter(b=>!inside.has(nk(b)));if(list.length)add[k]=list}
+ $("gh").textContent="";if(!Object.keys(add).length)return;
+ const a=el("a","Save new branches to GitHub",$("gh"));a.target="_blank";a.rel="noopener";
+ a.href="https://github.com/"+REPO+"/issues/new?title=save-branches&body="+encodeURIComponent(JSON.stringify(add))}
+function findRegions(wb){const m={};
+ for(const n of wb.SheetNames){const ws=wb.Sheets[n];for(const a in ws){const c=ws[a];if(a[0]=="!"||!c.f||!/sumif/i.test(c.f))continue;
+  const nm=String(ws[XLSX.utils.encode_cell({r:XLSX.utils.decode_cell(a).r,c:0})]?.v??"").trim();if(!nm)continue;
+  for(const x of c.f.matchAll(/"([^"]+)"/g)){const b=x[1].trim(),L=m[nm]??=[];if(b&&!L.some(y=>nk(y)==nk(b)))L.push(b)}}}
+ for(const k in m)if(!m[k].length)delete m[k];
+ return m}
+function useRegions(m){if(!Object.keys(m).length)return false;const old=R;R=m;merge(old);keep();return true}
+const xml=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const unxml=t=>t.replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+/* last data row (Excel numbering) of a product sheet */
+function lastRow(ws){const a=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",range:0});
+ let i=a.findIndex(r=>r.some(v=>/^\s*branch/i.test(v)));if(i<0)return 0;
+ const b=a[i].findIndex(v=>/^\s*branch/i.test(v));
+ while(a[i+1]){const n=String(a[i+1][b]).trim();if(!n||/^(grand\s*)?total|^region/i.test(n))break;i++}
+ return i+1}
+let source=null,sheet="";
+const END=/^(grand\s*)?total|^region/i;
+/* branch column, header row and last data row of a sheet */
+function layout(ws){const a=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",range:"A1:"+(ws["!ref"]||"A1").split(":").pop()});
+ const h=a.slice(0,10).findIndex(r=>r.some(v=>/^\s*branch/i.test(v)));if(h<0)return null;
+ const b=a[h].findIndex(v=>/^\s*branch/i.test(v)),names=[];
+ for(const r of a.slice(h+1)){const n=String(r[b]).trim();if(!n||END.test(n))break;names.push(n)}
+ return{a,h,names,first:h+2,last:h+1+names.length}}
+function newBranches(){const have=known(),m=new Map();
+ for(const n of source.wb.SheetNames)for(const b of layout(source.wb.Sheets[n])?.names||[])if(!have.has(nk(b)))m.set(nk(b),b);
+ return[...m.values()]}
+function ask(){const box=$("ask");box.textContent="";const miss=source?newBranches():[];
+ box.hidden=!miss.length||!Object.keys(R).length;if(box.hidden)return;
+ el("b","New branch found. Which region?",box);
+ const picks=miss.map(b=>{const row=el("div","",box);row.className="bar";el("span",b,row);
+  const s=el("select","",row);s.add(new Option("— region —",""));Object.keys(R).forEach(k=>s.add(new Option(k,k)));return[b,s]});
+ el("button","Add to region",box).onclick=()=>{const done=picks.filter(([b,s])=>s.value);if(!done.length)return;
+  done.forEach(([b,s])=>R[s.value].push(b));keep();ask();
+  $("msg").textContent="Added.";$("orig").onclick();savePage()}}
+/* the sheet as it is in Excel; numbers rounded on screen only */
+function show(n){sheet=n;const ws=source.wb.Sheets[n],gt=$("gt");gt.textContent="";$("fx").textContent="";$("view").hidden=false;
+ [...$("tabs").children].forEach(t=>t.className=t.textContent==n?"sel":"");
+ const end=XLSX.utils.decode_range(ws["!ref"]||"A1").e;let lr=0,lc=0;
+ for(const a in ws){if(a[0]=="!"||(!ws[a].f&&String(ws[a].v??"")===""))continue;const p=XLSX.utils.decode_cell(a);lr=Math.max(lr,p.r);lc=Math.max(lc,p.c)}
+ for(let r=0;r<=Math.min(lr,end.r);r++){const tr=gt.insertRow();for(let c=0;c<=lc;c++){const td=tr.insertCell(),a=XLSX.utils.encode_cell({r,c}),x=ws[a];if(!x)continue;
+  td.textContent=typeof x.v==="number"?(/%/.test(x.z||"")?Math.round(x.v*100)+"%":Math.round(x.v)):x.v??"";
+  if(x.f){td.className="f";td.onclick=()=>$("fx").textContent=a+"  =  "+x.f}}}}
+$("f").onchange=async e=>{const file=e.target.files[0];if(!file)return;
+ try{const buf=await file.arrayBuffer(),wb=XLSX.read(buf,{cellFormula:true,cellNF:true,sheetStubs:true});
+  source={buf,wb,name:file.name.replace(/(\.xls[xm])$/i,"_updated$1")};
+  useRegions(findRegions(wb));
+  $("tabs").textContent="";wb.SheetNames.forEach(n=>{el("button",n,$("tabs")).onclick=()=>show(n)});
+  show(wb.SheetNames[0]);$("orig").hidden=false;ask();
+  $("msg").textContent=wb.SheetNames.length+" sheets loaded"+(Object.keys(R).length?"":" · no region formulas found")
+  if(!newBranches().length)savePage()
+ }catch(err){$("msg").textContent="Could not read file: "+err.message}
+ e.target.value=""};
+/* write one formula into a cell, keeping its style */
+function setFormula(text,col,row,f){const ref=col+row,cell=new RegExp('<c r="'+ref+'"([^>]*?)(/>|>[\\s\\S]*?</c>)');
+ const make=attr=>'<c r="'+ref+'"'+attr.replace(/\s+t="[^"]*"/,"")+"><f>"+xml(f)+"</f></c>";
+ if(cell.test(text))return text.replace(cell,(m,attr)=>make(attr));
+ return text.replace(new RegExp('(<row r="'+row+'"[^>]*[^/]>)([\\s\\S]*?)(</row>)'),(m,a,inner,z)=>{
+  const next=[...inner.matchAll(/<c r="([A-Z]+)/g)].find(x=>x[1].length>col.length||(x[1].length==col.length&&x[1]>col));
+  const at=next?next.index:inner.length;return a+inner.slice(0,at)+make("")+inner.slice(at)+z})}
+/* branch rows with an empty cell in an INDEX/MATCH column get the same formula */
+function addLookups(text,ws){const L=layout(ws);if(!L)return text;
+ for(let c=0;c<L.a[L.h].length;c++){const col=XLSX.utils.encode_col(c);let tpl;
+  for(let r=L.first;r<=L.last&&!tpl;r++){const f=ws[col+r]?.f;if(f&&/INDEX\(/i.test(f)&&/MATCH\(/i.test(f))tpl={f,r}}
+  if(!tpl)continue;
+  for(let r=L.first;r<=L.last;r++){const x=ws[col+r];if(x&&(x.f||String(x.v??"")!==""))continue;
+   text=setFormula(text,col,r,tpl.f.replace(new RegExp("(MATCH\\(\\$?[A-Z]+\\$?)"+tpl.r+"(?!\\d)","gi"),"$1"+r))}}
+ return text}
+async function updateOriginal(){const zip=await JSZip.loadAsync(source.buf),parse=async f=>new DOMParser().parseFromString(await zip.file(f).async("string"),"application/xml");
+ const rels={};for(const r of (await parse("xl/_rels/workbook.xml.rels")).getElementsByTagName("Relationship"))rels[r.getAttribute("Id")]=r.getAttribute("Target");
+ for(const sh of (await parse("xl/workbook.xml")).getElementsByTagName("sheet")){
+  const t=rels[sh.getAttribute("r:id")],path=t[0]=="/"?t.slice(1):"xl/"+t,ws=source.wb.Sheets[sh.getAttribute("name")],L=layout(ws);
+  let text=(await zip.file(path).async("string")).replace(/<f>([^<]*)<\/f>/g,(all,body)=>{let f=unxml(body);const before=f;
+   if(/SUMIF/i.test(f)){f=f.replace(/\{([^}]*)\}/g,(m,inner)=>{const names=[...inner.matchAll(/"([^"]*)"/g)].map(x=>nk(x[1]));
+     let best=null,score=0;for(const k in R){const c=R[k].filter(b=>names.includes(nk(b))).length;if(c>score){best=k;score=c}}
+     return best?"{"+R[best].map(b=>'"'+b.replace(/"/g,'""')+'"').join(",")+"}":m});
+    if(L)f=f.replace(/\$([A-Z]+)\$(\d+):\$\1\$(\d+)/g,(m,c,a,z)=>"$"+c+"$"+a+":$"+c+"$"+Math.max(+z,L.last))}
+   else if(L)f=f.replace(/^SUM\(([A-Z]+)(\d+):\1(\d+)\)$/i,(m,c,a,z)=>+a==L.first?"SUM("+c+a+":"+c+Math.max(+z,L.last)+")":m);
+   return f===before?all:"<f>"+xml(f)+"</f>"});
+  zip.file(path,addLookups(text,ws))}
+ const book=await zip.file("xl/workbook.xml").async("string");
+ zip.file("xl/workbook.xml",/fullCalcOnLoad/.test(book)?book:book.replace("<calcPr",'<calcPr fullCalcOnLoad="1"'));
+ return zip.generateAsync({type:"uint8array",compression:"DEFLATE"})}
+$("orig").onclick=async()=>{try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([await updateOriginal()]));a.download=source.name;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){$("msg").textContent="Download failed: "+e.message}};
+merge(SAVED);
+</script></body></html>
