@@ -26,13 +26,23 @@ th,.h td{background:var(--red);color:#fff;font-weight:700}
 .grid2{max-height:360px;overflow:auto;margin-bottom:1rem}.grid2 th{position:sticky;top:0}
 td.low{color:#e00000;font-weight:700}
 #msg,#rl{color:var(--mut);font-size:.85rem}
+.savebtn{display:inline-block;background:var(--red);color:#fff;text-decoration:none;font-weight:700;padding:.65rem 1.8rem;border-radius:999px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<style>.tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}.tabs .sel{background:var(--red);color:#fff}td{white-space:nowrap}td.f{cursor:pointer}</style>
+<style>.tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}.tabs .sel{background:var(--red);color:#fff}td{white-space:nowrap}td.f{cursor:pointer}#view{max-height:75vh;overflow:auto;padding:.5rem}
+#gt{table-layout:fixed;width:auto;background:#fff;color:#000;font:11pt Calibri,Arial,sans-serif}
+#gt td,#gt th{border:1px solid #d4d4d4;padding:0 3px;overflow:hidden;white-space:pre;text-align:left;vertical-align:bottom}
+#gt th{background:#f1f1f1;color:#444;font-weight:400;font-size:9pt;text-align:center;vertical-align:middle}
+.savebtn{display:inline-block;background:var(--red);color:#fff;text-decoration:none;font-weight:700;padding:.65rem 1.8rem;border-radius:999px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>#orig{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:16px;z-index:20;border-radius:999px}</style>
 </head><body><main>
 <h1>Branch formula adder</h1>
 <div class="bar"><label class="btn" for="f">Choose Excel</label><input id="f" type="file" accept=".xlsx,.xlsm"><button id="orig" hidden>Download Excel</button><span id="msg"></span></div>
 <div id="ask" class="raise panel" hidden></div>
+<div id="vl" class="raise panel" hidden></div>
+<div id="sm" class="raise panel" hidden></div>
 <p id="gh"></p>
 <div class="tabs" id="tabs"></div>
 <div id="fx"></div>
@@ -42,7 +52,7 @@ td.low{color:#e00000;font-weight:700}
 /* your GitHub repository */
 const REPO="Rocklinks/ew";
 /* branches saved inside this file (filled automatically) */
-const SAVED=/*REGIONS*/{"NGR1": ["Nagercoil", "Marthandam", "Thuckalay-1", "Colachel-1", "Kulasekharam-1", "Monday Market", "Karungal-1"], "KVT1": ["Kovilpatti", "Ramnad", "Ramnad-2", "Paramakudi", "Sayalkudi-1", "Villathikullam", "Sattur-2", "Sankarankovil-1", "Kayathar-1"], "VNR1": ["Virudhunagar", "Virudhunagar-2", "Aruppukottai -2", "Aruppukottai", "Sivakasi"], "Tuticorin": ["Tuticorin-1", "Tuticorin-2", "Thiruchendur-1", "Thisayanvilai-1", "Eral-2", "Udankudi"], "TKS1": ["Thenkasi", "Thenkasi-2", "Surandai-1", "Puliyankudi-1", "Sengottai-1", "Rajapalayam"], "Tirunelveli": ["Tirunelveli-1", "Valliyur-1", "Ambasamudram-1", "Anjugramam-1", "kalakadu-1"]}/*END*/;
+const SAVED=/*REGIONS*/{}/*END*/;
 const $=id=>document.getElementById(id);
 const read=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -57,7 +67,7 @@ function keep(){write("regions",JSON.stringify(R))}
 function savePage(){const inside=new Set(Object.values(SAVED).flat().map(nk)),add={};
  for(const k in R){const list=R[k].filter(b=>!inside.has(nk(b)));if(list.length)add[k]=list}
  $("gh").textContent="";if(!Object.keys(add).length)return;
- const a=el("a","Save new branches to GitHub",$("gh"));a.target="_blank";a.rel="noopener";
+ const a=el("a","Save",$("gh"));a.className="savebtn";a.target="_blank";a.rel="noopener";
  a.href="https://github.com/"+REPO+"/issues/new?title=save-branches&body="+encodeURIComponent(JSON.stringify(add))}
 function findRegions(wb){const m={};
  for(const n of wb.SheetNames){const ws=wb.Sheets[n];for(const a in ws){const c=ws[a];if(a[0]=="!"||!c.f||!/sumif/i.test(c.f))continue;
@@ -82,31 +92,141 @@ function layout(ws){const a=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",rang
  const b=a[h].findIndex(v=>/^\s*branch/i.test(v)),names=[];
  for(const r of a.slice(h+1)){const n=String(r[b]).trim();if(!n||END.test(n))break;names.push(n)}
  return{a,h,names,first:h+2,last:h+1+names.length}}
-function newBranches(){const have=known(),m=new Map();
- for(const n of source.wb.SheetNames)for(const b of layout(source.wb.Sheets[n])?.names||[])if(!have.has(nk(b)))m.set(nk(b),b);
+/* a branch is new only if it is on a visible row, is not a total, and is in no region */
+function newBranches(){const have=known(),m=new Map();let skip=[];try{skip=JSON.parse(read("skip","[]"))}catch(e){}
+ for(const n of source.wb.SheetNames){const L=layout(source.wb.Sheets[n]),shape=source.shapes?.[n];
+  L?.names.forEach((b,i)=>{const r=L.first-1+i,k=nk(b);
+   if(have.has(k)||skip.includes(k)||m.has(k)||/total/i.test(b)||!/[a-z]/i.test(b)||shape?.hiddenRows.has(r)||shape?.height[r]<=4)return;
+   m.set(k,{b,at:n+" row "+(r+1)})})}
  return[...m.values()]}
 function ask(){const box=$("ask");box.textContent="";const miss=source?newBranches():[];
  box.hidden=!miss.length||!Object.keys(R).length;if(box.hidden)return;
  el("b","New branch found. Which region?",box);
- const picks=miss.map(b=>{const row=el("div","",box);row.className="bar";el("span",b,row);
-  const s=el("select","",row);s.add(new Option("— region —",""));Object.keys(R).forEach(k=>s.add(new Option(k,k)));return[b,s]});
+ const picks=miss.map(({b,at})=>{const row=el("div","",box);row.className="bar";el("span",b+" ("+at+")",row);
+  const s=el("select","",row);s.add(new Option("— region —",""));Object.keys(R).forEach(k=>s.add(new Option(k,k)));s.add(new Option("Not a branch","-"));return[b,s]});
  el("button","Add to region",box).onclick=()=>{const done=picks.filter(([b,s])=>s.value);if(!done.length)return;
-  done.forEach(([b,s])=>R[s.value].push(b));keep();ask();
-  $("msg").textContent="Added.";$("orig").onclick();savePage()}}
-/* the sheet as it is in Excel; numbers rounded on screen only */
-function show(n){sheet=n;const ws=source.wb.Sheets[n],gt=$("gt");gt.textContent="";$("fx").textContent="";$("view").hidden=false;
+  let skip=[];try{skip=JSON.parse(read("skip","[]"))}catch(e){}
+  let added=0;done.forEach(([b,s])=>{if(s.value=="-")skip.push(nk(b));else{R[s.value].push(b);added++}});
+  write("skip",JSON.stringify(skip));keep();ask();
+  if(added){$("msg").textContent="Added.";$("orig").onclick();savePage()}}}
+/* VLOOKUP (exact match only) rewritten as INDEX + MATCH */
+function splitArgs(f,start){const out=[];let depth=0,q="",from=start;
+ for(let i=start;i<f.length;i++){const c=f[i];
+  if(q){if(c==q)q="";continue}
+  if(c=="'"||c=='"')q=c;else if(c=="("||c=="{")depth++;else if(c=="}")depth--;
+  else if(c==")"){if(!depth){out.push(f.slice(from,i));return{args:out,end:i}}depth--}
+  else if(c==","&&!depth){out.push(f.slice(from,i));from=i+1}}
+ return null}
+function toIndexMatch(f){let at=0;
+ while((at=f.toUpperCase().indexOf("VLOOKUP(",at))>=0){const p=splitArgs(f,at+8);if(!p)break;
+  const[key,range,col,mode]=p.args.map(x=>x.trim());
+  const m=range?.match(/^(.*!)?(\$?)([A-Z]+)(\$?\d*):(\$?)([A-Z]+)(\$?\d*)$/i);
+  if(!m||!/^\d+$/.test(col)||!/^(0|false)$/i.test(mode??"")){at+=8;continue}
+  const sh=m[1]||"",letter=XLSX.utils.encode_col(XLSX.utils.decode_col(m[3].toUpperCase())+ +col-1);
+  const part=(d,c,r)=>sh+d+c+r+":"+d+c+m[7];
+  const result="INDEX("+part(m[2],letter,m[4])+",MATCH("+key+","+part(m[2],m[3],m[4])+",0))";
+  f=f.slice(0,at)+result+f.slice(p.end+1);at+=6}
+ return f}
+function vlookups(){const out=[];for(const n of source.wb.SheetNames){const ws=source.wb.Sheets[n];
+  for(const a in ws){const f=a[0]!="!"&&ws[a].f;if(f&&/VLOOKUP\(/i.test(f)){const g=toIndexMatch(f);if(g!==f)out.push({n,a,g})}}}
+ return out}
+/* split "x+y" or "x,y" at the top level */
+function pieces(f){const out=[];let d=0,q="",from=0;
+ for(let i=0;i<f.length;i++){const c=f[i];if(q){if(c==q)q="";continue}
+  if(c=="'"||c=='"')q=c;else if(c=="("||c=="{")d++;else if(c==")"||c=="}")d--;else if(!d&&(c=="+"||c==",")){out.push(f.slice(from,i));from=i+1}}
+ out.push(f.slice(from));return out.map(x=>x.trim()).filter(Boolean)}
+/* inside of SUM( ... ) when it wraps the whole text, else null */
+function inSum(f){if(!/^SUM\(/i.test(f))return null;const p=splitArgs(f,4);return p&&p.end==f.length-1?f.slice(4,-1):null}
+/* list of SUMIF terms {range,sum,names} of a formula made only of SUMIFs, else null */
+function terms(f){f=f.trim();const inner=inSum(f),parts=pieces(inner??f),out=[];
+ if(inner===null&&parts.length>1&&pieces(f).join("+").length!=f.replace(/^\+/,"").replace(/\s*\+\s*/g,"+").length)return null;
+ for(const t of parts){if(inSum(t)!==null){const sub=terms(t);if(!sub)return null;out.push(...sub);continue}
+  if(!/^SUMIF\(/i.test(t))return null;const p=splitArgs(t,6);if(!p||p.end!=t.length-1||p.args.length!=3)return null;
+  const[range,c,sum]=p.args.map(x=>x.trim()),list=c.match(/^\{(.*)\}$/)?.[1]??c;
+  if(!/^"(?:[^"]|"")*"(\s*[,;]\s*"(?:[^"]|"")*")*$/.test(list))return null;
+  out.push({range,sum,names:[...list.matchAll(/"((?:[^"]|"")*)"/g)].map(x=>x[1].replace(/""/g,'"'))})}
+ return out.length?out:null}
+const arr=names=>"{"+names.map(b=>'"'+b.replace(/"/g,'""')+'"').join(",")+"}";
+/* one SUM(SUMIF) per identical range pair; ranges are never changed */
+function shorter(f){const t=terms(f);if(!t||t.length<2)return null;const g=new Map();
+ for(const x of t){const k=(x.range+"|"+x.sum).replace(/\$/g,"").toUpperCase();if(g.has(k))g.get(k).names.push(...x.names);else g.set(k,{...x,names:[...x.names]})}
+ return g.size<t.length?[...g.values()].map(x=>"SUM(SUMIF("+x.range+","+arr(x.names)+","+x.sum+"))").join("+"):null}
+/* =B3+B8+B12 in the region part, turned into a SUMIF by branch names */
+function fromCells(ws,L,a,f){if(!L||XLSX.utils.decode_cell(a).r<L.last)return null;
+ const parts=pieces(inSum(f.trim())??f);if(parts.length<2)return null;let col="";const names=[],all=L.names.map(nk);
+ for(const x of parts){const m=x.match(/^\$?([A-Z]+)\$?(\d+)$/i);if(!m||(col&&m[1].toUpperCase()!=col))return null;col=m[1].toUpperCase();
+  const n=L.names[+m[2]-L.first];if(!n||all.filter(y=>y==nk(n)).length>1)return null;names.push(n)}
+ const A=XLSX.utils.encode_col(Math.max(0,L.a[L.h].findIndex(v=>/^\s*branch/i.test(v))));
+ const r=c=>"$"+c+"$"+L.first+":$"+c+"$"+L.last;
+ return"SUM(SUMIF("+r(A)+","+arr(names)+","+r(col)+"))"}
+function longSums(){const out=[];for(const n of source.wb.SheetNames){const ws=source.wb.Sheets[n],L=layout(ws);
+  for(const a in ws){const f=a[0]!="!"&&ws[a].f;if(!f)continue;const g=shorter(f)||fromCells(ws,L,a,f);if(g)out.push({n,a,g})}}
+ return out}
+/* one question box: list of cells to rewrite */
+function offer(id,list,title,yes,no){const box=$(id);box.textContent="";box.hidden=!list.length;if(box.hidden)return;
+ el("b",list.length+" "+title,box);el("div","Example: "+list[0].n+" "+list[0].a+"  =  "+list[0].g,box).style.wordBreak="break-all";
+ const bar=el("div","",box);bar.className="bar";
+ el("button",yes,bar).onclick=()=>{list.forEach(x=>{source.wb.Sheets[x.n][x.a].f=x.g;source.changed.add(x.n+"!"+x.a)});box.hidden=true;show(sheet);useRegions(findRegions(source.wb));ask();$("msg").textContent="Done. Press Download Excel when ready."};
+ el("button",no,bar).onclick=()=>box.hidden=true}
+function askLookup(){offer("vl",source?vlookups():[],"VLOOKUP formulas found. Replace with INDEX MATCH?","Replace","Keep VLOOKUP");
+ offer("sm",source?longSums():[],"long region formulas found. Simplify?","Simplify","Keep long form")}
+/* colours: direct, theme (with tint) or old indexed */
+const INDEXED={8:"000000",9:"FFFFFF",10:"FF0000",11:"00FF00",12:"0000FF",13:"FFFF00",14:"FF00FF",15:"00FFFF",22:"C0C0C0",23:"808080",64:"000000"};
+function themeColours(look){const t=look?._themes?.theme1||"",c=[...t.matchAll(/<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>[\s\S]*?(?:val|lastClr)="([0-9A-F]{6})"[\s\S]*?<\/a:\1>/gi)];
+ const m=Object.fromEntries(c.map(x=>[x[1],x[2]]));return["lt1","dk1","lt2","dk2","accent1","accent2","accent3","accent4","accent5","accent6"].map(k=>m[k])}
+function css(c){if(!c)return"";let h=c.argb?c.argb.slice(-6):c.theme!=null?source.theme[c.theme]:INDEXED[c.indexed];if(!h)return"";
+ const t=c.tint||0;return"#"+[0,2,4].map(i=>{const v=parseInt(h.substr(i,2),16);return Math.round(t<0?v*(1+t):v+(255-v)*t).toString(16).padStart(2,"0")}).join("")}
+const LINE={thin:"1px solid",hair:"1px dotted",dotted:"1px dotted",dashed:"1px dashed",medium:"2px solid",thick:"3px solid",double:"3px double"};
+function paint(td,cell){const s=td.style,f=cell.font||{},a=cell.alignment||{},fill=cell.fill;
+ if(f.name)s.fontFamily='"'+f.name+'",Calibri,Arial,sans-serif';if(f.size)s.fontSize=f.size+"pt";
+ if(f.bold)s.fontWeight="700";if(f.italic)s.fontStyle="italic";if(f.underline)s.textDecoration="underline";
+ if(css(f.color))s.color=css(f.color);
+ if(fill?.type=="pattern"&&fill.pattern!="none")s.background=css(fill.fgColor);
+ if(a.horizontal)s.textAlign=a.horizontal.startsWith("center")?"center":a.horizontal;
+ if(a.vertical)s.verticalAlign=a.vertical=="center"?"middle":a.vertical;if(a.wrapText)s.whiteSpace="pre-wrap";
+ for(const side in cell.border||{}){const b=cell.border[side];if(b?.style&&/top|left|right|bottom/.test(side))
+  s["border"+side[0].toUpperCase()+side.slice(1)]=(LINE[b.style]||"1px solid")+" "+(css(b.color)||"#000")}}
+/* hidden rows/columns and row heights, read straight from the file (empty rows included) */
+async function sheetShapes(buf){const zip=await JSZip.loadAsync(buf),parse=async f=>new DOMParser().parseFromString(await zip.file(f).async("string"),"application/xml");
+ const rels={},out={},on=(e,k)=>/^(1|true)$/.test(e.getAttribute(k)||"");
+ for(const r of (await parse("xl/_rels/workbook.xml.rels")).getElementsByTagName("Relationship"))rels[r.getAttribute("Id")]=r.getAttribute("Target");
+ for(const sh of (await parse("xl/workbook.xml")).getElementsByTagName("sheet")){
+  const t=rels[sh.getAttribute("r:id")],doc=await parse(t[0]=="/"?t.slice(1):"xl/"+t),x=out[sh.getAttribute("name")]={hiddenRows:new Set(),hiddenCols:new Set(),height:{}};
+  for(const r of doc.getElementsByTagName("row")){const i=+r.getAttribute("r")-1;if(on(r,"hidden"))x.hiddenRows.add(i);if(r.getAttribute("ht"))x.height[i]=+r.getAttribute("ht")}
+  for(const c of doc.getElementsByTagName("col"))if(on(c,"hidden"))for(let i=+c.getAttribute("min");i<=Math.min(+c.getAttribute("max"),200);i++)x.hiddenCols.add(i-1)}
+ return out}
+/* the sheet laid out as in Excel: widths, heights, merges and styles */
+function show(n){sheet=n;const ws=source.wb.Sheets[n],look=source.look?.getWorksheet(n),shape=source.shapes?.[n],gt=$("gt");gt.textContent="";$("fx").textContent="";$("view").hidden=false;
  [...$("tabs").children].forEach(t=>t.className=t.textContent==n?"sel":"");
- const end=XLSX.utils.decode_range(ws["!ref"]||"A1").e;let lr=0,lc=0;
- for(const a in ws){if(a[0]=="!"||(!ws[a].f&&String(ws[a].v??"")===""))continue;const p=XLSX.utils.decode_cell(a);lr=Math.max(lr,p.r);lc=Math.max(lc,p.c)}
- for(let r=0;r<=Math.min(lr,end.r);r++){const tr=gt.insertRow();for(let c=0;c<=lc;c++){const td=tr.insertCell(),a=XLSX.utils.encode_cell({r,c}),x=ws[a];if(!x)continue;
-  td.textContent=typeof x.v==="number"?(/%/.test(x.z||"")?Math.round(x.v*100)+"%":Math.round(x.v)):x.v??"";
-  if(x.f){td.className="f";td.onclick=()=>$("fx").textContent=a+"  =  "+x.f}}}}
+ const end=XLSX.utils.decode_range(ws["!ref"]||"A1").e;
+ const rows=Math.max(end.r+1,look?.rowCount||0),cols=Math.max(end.c+1,look?.columnCount||0);
+ const span={},skip=new Set();
+ for(const m of ws["!merges"]||[]){span[XLSX.utils.encode_cell(m.s)]=m;
+  for(let r=m.s.r;r<=m.e.r;r++)for(let c=m.s.c;c<=m.e.c;c++)if(r!=m.s.r||c!=m.s.c)skip.add(XLSX.utils.encode_cell({r,c}))}
+ const group=el("colgroup","",gt),width=[34];el("col","",group).style.width="34px";
+ for(let c=0;c<cols;c++){const col=look?.getColumn(c+1),w=shape?.hiddenCols.has(c)?0:Math.round((col?.width||look?.properties.defaultColWidth||8.43)*7+5);
+  width.push(w);el("col","",group).style.width=w+"px"}
+ gt.style.width=width.reduce((a,b)=>a+b)+"px";
+ const head=gt.insertRow();el("th","",head);for(let c=0;c<cols;c++)el("th",width[c+1]?XLSX.utils.encode_col(c):"",head);
+ for(let r=0;r<rows;r++){const tr=gt.insertRow(),row=look?.getRow(r+1);if(shape?.hiddenRows.has(r)||shape?.height[r]<=4)tr.hidden=true;
+  tr.style.height=Math.round((shape?.height[r]||row?.height||15)*4/3)+"px";el("th",r+1,tr);
+  for(let c=0;c<cols;c++){const a=XLSX.utils.encode_cell({r,c});if(skip.has(a))continue;const td=tr.insertCell(),x=ws[a],m=span[a];
+   if(m){td.colSpan=m.e.c-m.s.c+1;td.rowSpan=m.e.r-m.s.r+1}
+   if(!width[c+1])td.style.padding="0";
+   if(row)paint(td,row.getCell(c+1));
+   if(!x||x.v===undefined&&!x.f)continue;
+   const num=typeof x.v==="number";
+   td.textContent=num&&(!x.z||x.z=="General")?Math.round(x.v):x.w??x.v??"";
+   if(!td.style.textAlign)td.style.textAlign=num?"right":x.t=="b"||x.t=="e"?"center":"left";
+   if(x.f){td.className="f";td.onclick=()=>$("fx").textContent=a+"  =  "+x.f}}}}
 $("f").onchange=async e=>{const file=e.target.files[0];if(!file)return;
  try{const buf=await file.arrayBuffer(),wb=XLSX.read(buf,{cellFormula:true,cellNF:true,sheetStubs:true});
-  source={buf,wb,name:file.name.replace(/(\.xls[xm])$/i,"_updated$1")};
+  source={changed:new Set(),buf,wb,name:file.name.replace(/(\.xls[xm])$/i,"_updated$1")};
+  source.shapes=await sheetShapes(buf);
+  try{source.look=new ExcelJS.Workbook();await source.look.xlsx.load(buf.slice(0));source.theme=themeColours(source.look)}catch(x){source.look=null;source.theme=[]}
   useRegions(findRegions(wb));
   $("tabs").textContent="";wb.SheetNames.forEach(n=>{el("button",n,$("tabs")).onclick=()=>show(n)});
-  show(wb.SheetNames[0]);$("orig").hidden=false;ask();
+  show(wb.SheetNames[0]);$("orig").hidden=false;ask();askLookup();
   $("msg").textContent=wb.SheetNames.length+" sheets loaded"+(Object.keys(R).length?"":" · no region formulas found")
   if(!newBranches().length)savePage()
  }catch(err){$("msg").textContent="Could not read file: "+err.message}
@@ -130,8 +250,16 @@ async function updateOriginal(){const zip=await JSZip.loadAsync(source.buf),pars
  const rels={};for(const r of (await parse("xl/_rels/workbook.xml.rels")).getElementsByTagName("Relationship"))rels[r.getAttribute("Id")]=r.getAttribute("Target");
  for(const sh of (await parse("xl/workbook.xml")).getElementsByTagName("sheet")){
   const t=rels[sh.getAttribute("r:id")],path=t[0]=="/"?t.slice(1):"xl/"+t,ws=source.wb.Sheets[sh.getAttribute("name")],L=layout(ws);
-  let text=(await zip.file(path).async("string")).replace(/<f>([^<]*)<\/f>/g,(all,body)=>{let f=unxml(body);const before=f;
-   if(/SUMIF/i.test(f)){f=f.replace(/\{([^}]*)\}/g,(m,inner)=>{const names=[...inner.matchAll(/"([^"]*)"/g)].map(x=>nk(x[1]));
+  let text=await zip.file(path).async("string");
+  for(const a in ws){const f=a[0]!="!"&&ws[a].f;if(!f||!(/SUMIF/i.test(f)||source.changed.has(sh.getAttribute("name")+"!"+a)))continue;
+   const c=XLSX.utils.decode_cell(a);text=setFormula(text,XLSX.utils.encode_col(c.c),c.r+1,f)}
+  text=text.replace(/<f>([^<]*)<\/f>/g,(all,body)=>{let f=unxml(body);const before=f;
+   const t=terms(f),c=t&&(t.length>1||!f.includes("{"))?t[t.length-1]:null;
+   if(c){const have=t.flatMap(x=>x.names).map(nk);let best=null,score=0;for(const k in R){const n=R[k].filter(b=>have.includes(nk(b))).length;if(n>score){best=k;score=n}}
+    const end=L?L.last:0,grow=x=>x.replace(/\$([A-Z]+)\$(\d+):\$\1\$(\d+)/g,(m,l,a,z)=>"$"+l+"$"+a+":$"+l+"$"+Math.max(+z,end));
+    const more=best?R[best].filter(b=>!have.includes(nk(b))):[];
+    if(more.length)f=grow(f)+more.map(b=>"+SUMIF("+grow(c.range)+',"'+b.replace(/"/g,'""')+'",'+grow(c.sum)+")").join("")}
+   else if(/SUMIF/i.test(f)){f=f.replace(/\{([^}]*)\}/g,(m,inner)=>{const names=[...inner.matchAll(/"([^"]*)"/g)].map(x=>nk(x[1]));
      let best=null,score=0;for(const k in R){const c=R[k].filter(b=>names.includes(nk(b))).length;if(c>score){best=k;score=c}}
      return best?"{"+R[best].map(b=>'"'+b.replace(/"/g,'""')+'"').join(",")+"}":m});
     if(L)f=f.replace(/\$([A-Z]+)\$(\d+):\$\1\$(\d+)/g,(m,c,a,z)=>"$"+c+"$"+a+":$"+c+"$"+Math.max(+z,L.last))}
