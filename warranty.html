@@ -278,7 +278,7 @@ const S={sales:null,warr:null,sales1:null,sales2:null,warr1:null,warr2:null,dual
 /* ── Region config ── */
 const REGION_MAP={
   'Tuticorin':['tuticorin-1','tuticorin-2','tuticorin1','tuticorin2','thiruchendur','thisayanvilai','eral','udankudi','udangudi'],
-  'Tirunelveli':['tirunelveli-1','tirunelveli1','valliyur','ambasamudram','anjugramam','kalakadu','kalakkadu'],
+  'Tirunelveli':['tirunelveli-1','tirunelveli1','tirunelveli-3','tirunelveli3','valliyur','ambasamudram','anjugramam','kalakadu','kalakkadu'],
   'NGR1':['nagercoil','marthandam','thuckalay','colachel','kulasekharam','kulasekaram','monday market','karungal'],
   'KVT1':['kovilpatti','ramnad','paramakudi','sayalkudi','villathikullam','vilathikulam','sattur','sankarankovil','sankarankoil','kayathar'],
   'TKS1':['thenkasi-1','thenkasi-2','tenkasi-1','tenkasi-2','thenkasi','tenkasi','surandai','puliyankudi','puliyangudi','sengottai','rajapalayam'],
@@ -312,10 +312,11 @@ function getRegion(brName){
 }
 
 /* ── Branch Tier config ── */
-const TIER_MAP={
-  'Tier1':['tuticorin1','tirunelveli','nagercoil','kovilpatti','thenkasi-2','thenkasi'],
-  'Tier2':['marthandam','tuticorin2','valliyur','sivakasi','rajapalayam','viruthunagar2','viruthunagar-2','virudhunagar2','virudhunagar-2','aruppukottai','aruppukottai-2','arupukottai','arupukottai-2','ramnad','ramnad-2'],
-  'Tier3':['kalakadu','kalakkadu','thiruchendur','paramakudi','monday market','eral-2','karungal','kayathar','udankudi','udangudi','thisayanvilai','ambasamudram','puliyankudi-1','puliyankudi1','puliyangudi-1','anjugramam','kulasekharam','kulasekaram','villathikulam','vilathikulam','sattur-2','sattur2','sengottai-1','sengottai1','colachel','sankarankovil','sankarankoil','thuckalay','surandai','sayalkudi']
+const TIER_MAP = {
+  'Tier1+': ['tuticorin1', 'tirunelveli-3'],
+  'Tier1': ['nagercoil', 'kovilpatti', 'thenkasi-2', 'thenkasi'],
+  'Tier2': ['marthandam', 'tuticorin2', 'valliyur', 'sivakasi', 'rajapalayam', 'viruthunagar2', 'viruthunagar-2', 'virudhunagar2', 'virudhunagar-2', 'aruppukottai', 'aruppukottai-2', 'arupukottai', 'arupukottai-2', 'ramnad', 'ramnad-2'],
+  'Tier3': ['kalakadu', 'kalakkadu', 'thiruchendur', 'paramakudi', 'monday market', 'eral-2', 'karungal', 'kayathar', 'udankudi', 'udangudi', 'thisayanvilai', 'ambasamudram', 'puliyankudi-1', 'puliyankudi1', 'puliyangudi-1', 'anjugramam', 'kulasekharam', 'kulasekaram', 'villathikulam', 'vilathikulam', 'sattur-2', 'sattur2', 'sengottai-1', 'sengottai1', 'colachel', 'sankarankovil', 'sankarankoil', 'thuckalay', 'surandai', 'sayalkudi']
 };
 const TIER_KEYWORDS=[];
 function normTier(s){return s.toLowerCase().replace(/[\s\-_]+/g,'');}
@@ -328,7 +329,7 @@ function getTier(brName){
   });
   return best||'Tier3';
 }
-const TIER_ORDER=['Tier1','Tier2','Tier3'];
+const TIER_ORDER=['Tier+','Tier1','Tier2','Tier3'];
 
 const ROLE_UI={
   sales:{d:'sd',l:'sl'},warr:{d:'wd',l:'wl'},
