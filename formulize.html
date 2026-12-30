@@ -43,6 +43,7 @@ td.low{color:#e00000;font-weight:700}
 <div id="ask" class="raise panel" hidden></div>
 <div id="vl" class="raise panel" hidden></div>
 <div id="sm" class="raise panel" hidden></div>
+<div id="chk" class="raise panel" hidden></div>
 <p id="gh"></p>
 <div class="tabs" id="tabs"></div>
 <div id="fx"></div>
@@ -52,7 +53,7 @@ td.low{color:#e00000;font-weight:700}
 /* your GitHub repository */
 const REPO="Rocklinks/ew";
 /* branches saved inside this file (filled automatically) */
-const SAVED=/*REGIONS*/{"VNR1": ["Virudhunagar", "Virudhunagar-2", "Aruppukottai -2", "Aruppukottai", "Sivakasi"], "KVT1": ["Kovilpatti", "Ramnad", "Ramnad-2", "Paramakudi", "Sayalkudi-1", "Villathikullam", "Sattur-2", "Sankarankovil-1", "Kayathar-1"], "Tirunelveli": ["Tirunelveli-1", "Valliyur-1", "Ambasamudram-1", "Anjugramam-1", "kalakadu-1", "Tirunelveli-3"], "TKS1": ["Thenkasi", "Thenkasi-2", "Surandai-1", "Puliyankudi-1", "Sengottai-1", "Rajapalayam"], "Tuticorin": ["Tuticorin-1", "Tuticorin-2", "Thiruchendur-1", "Thisayanvilai-1", "Eral-2", "Udankudi"], "NGR1": ["Nagercoil", "Marthandam", "Thuckalay-1", "Colachel-1", "Kulasekharam-1", "Monday Market", "Karungal-1"]}/*END*/;
+const SAVED=/*REGIONS*/{}/*END*/;
 const $=id=>document.getElementById(id);
 const read=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -107,7 +108,7 @@ function ask(){const box=$("ask");box.textContent="";const miss=source?newBranch
  el("button","Add to region",box).onclick=()=>{const done=picks.filter(([b,s])=>s.value);if(!done.length)return;
   let skip=[];try{skip=JSON.parse(read("skip","[]"))}catch(e){}
   let added=0;done.forEach(([b,s])=>{if(s.value=="-")skip.push(nk(b));else{R[s.value].push(b);added++}});
-  write("skip",JSON.stringify(skip));keep();ask();
+  write("skip",JSON.stringify(skip));keep();ask();update();
   if(added){$("msg").textContent="Added.";$("orig").onclick();savePage()}}}
 /* VLOOKUP (exact match only) rewritten as INDEX + MATCH */
 function splitArgs(f,start){const out=[];let depth=0,q="",from=start;
@@ -159,6 +160,47 @@ function fromCells(ws,L,a,f){if(!L||XLSX.utils.decode_cell(a).r<L.last)return nu
  const A=XLSX.utils.encode_col(Math.max(0,L.a[L.h].findIndex(v=>/^\s*branch/i.test(v))));
  const r=c=>"$"+c+"$"+L.first+":$"+c+"$"+L.last;
  return"SUM(SUMIF("+r(A)+","+arr(names)+","+r(col)+"))"}
+/* spelling of each branch exactly as typed in this sheet (Excel SUMIF needs it) */
+function spellings(ws,L){const c=L.a[L.h].findIndex(v=>/^\s*branch/i.test(v)),m=new Map();
+ L.names.forEach((n,i)=>m.set(nk(n),String(L.a[L.h+1+i][c])));return m}
+/* a region formula with every branch of its region, spelled like the sheet */
+function complete(f,L,spell){const t=terms(f);if(!t)return f;
+ const used=t.flatMap(x=>x.names).map(nk);let best=null,score=0;
+ for(const k in R){const n=R[k].filter(b=>used.includes(nk(b))).length;if(n>score){best=k;score=n}}
+ let changed=false;
+ for(const x of t)x.names=x.names.map(n=>{const real=spell.get(nk(n));if(real&&real.toLowerCase()!=n.toLowerCase()){changed=true;return real}return n});
+ const more=best?R[best].filter(b=>!used.includes(nk(b))).map(b=>spell.get(nk(b))??b):[];
+ if(more.length){changed=true;const last=t[t.length-1];
+  if(/\{/.test(f)||t.length==1)last.names.push(...more);else more.forEach(n=>t.push({...last,names:[n]}))}
+ for(const x of t)for(const key of["range","sum"]){const g=x[key].replace(/^(\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?)(\d+)$/i,(m,a,z)=>a+Math.max(+z,L.last));if(g!=x[key]){x[key]=g;changed=true}}
+ return changed?t.map(x=>x.names.length>1?"SUM(SUMIF("+x.range+","+arr(x.names)+","+x.sum+"))":"SUMIF("+x.range+',"'+x.names[0].replace(/"/g,'""')+'",'+x.sum+")").join("+"):f}
+const cellsIn=range=>{const d=XLSX.utils.decode_range(range.replace(/\$/g,"")),out=[];for(let r=d.s.r;r<=d.e.r;r++)for(let c=d.s.c;c<=d.e.c;c++)out.push(XLSX.utils.encode_cell({r,c}));return out};
+/* the number a region or total formula gives, so it shows even before Excel recalculates */
+function calc(ws,f){const value=a=>{const x=ws[a];if(!x)return 0;if(x.v===undefined&&x.f)throw 0;return typeof x.v=="number"?x.v:0};
+ try{const q=f.match(/^(?:IFERROR\()?([A-Z]+\d+)\/([A-Z]+\d+)(?:,0\))?$/i);if(q)return value(q[2])?value(q[1])/value(q[2]):0;
+  const total=f.match(/^SUM\(([^!,()]+:[^!,()]+)\)$/i);if(total)return cellsIn(total[1]).reduce((n,a)=>n+value(a),0);
+  const t=terms(f);if(!t)return;let n=0;
+  for(const x of t){if(/!/.test(x.range+x.sum))return;const keys=cellsIn(x.range),vals=cellsIn(x.sum);
+   for(const name of x.names)keys.forEach((a,i)=>{if(String(ws[a]?.v??"").toLowerCase()==name.toLowerCase())n+=value(vals[i])})}
+  return n}catch(e){}}
+/* bring every region formula and total up to date, in memory */
+function apply(){for(const n of source.wb.SheetNames){const ws=source.wb.Sheets[n],L=layout(ws);if(!L)continue;const spell=spellings(ws,L);
+  const set=(a,f)=>{ws[a].f=f;const v=calc(ws,f);if(v===undefined)delete ws[a].v;else{ws[a].v=v;ws[a].t="n"}delete ws[a].w;source.changed.add(n+"!"+a)};
+  const cells=Object.keys(ws).filter(a=>a[0]!="!"&&ws[a].f);
+  for(const a of cells){const f=ws[a].f,m=f.match(/^SUM\(([A-Z]+)(\d+):\1(\d+)\)$/i);
+   const g=m?(+m[2]==L.first&&+m[3]<L.last?"SUM("+m[1]+m[2]+":"+m[1]+L.last+")":f):complete(f,L,spell);
+   if(g!==f||source.changed.has(n+"!"+a))set(a,g)}
+  /* then totals and percentages that depend on them */
+  for(const re of[/^SUM\(/i,/\//])for(const a of cells){const f=ws[a].f;if(!re.test(f))continue;const v=calc(ws,f);if(v!==undefined&&v!==ws[a].v)set(a,f)}}}
+/* is every branch of every sheet counted in a region formula? */
+function check(){const box=$("chk");box.textContent="";const bad=[];let done=0;
+ for(const n of source.wb.SheetNames){const ws=source.wb.Sheets[n],L=layout(ws);if(!L)continue;const cols={};
+  for(const a in ws){const t=a[0]!="!"&&ws[a].f&&terms(ws[a].f);if(t)t.forEach(x=>x.names.forEach(v=>(cols[a.replace(/\d+/,"")]??=new Set()).add(v.toLowerCase())))}
+  for(const col in cols){done++;const miss=[...spellings(ws,L).values()].filter(v=>!cols[col].has(v.toLowerCase()));if(miss.length)bad.push(n+" column "+col+": "+miss.join(", "))}}
+ box.hidden=!done;if(!done)return;
+ el("b",bad.length?"Branches NOT counted in Region:":"Checked: every branch is in a Region formula ("+done+" columns).",box);
+ bad.forEach(t=>el("div",t,box))}
+const update=()=>{apply();check();show(sheet)};
 function longSums(){const out=[];for(const n of source.wb.SheetNames){const ws=source.wb.Sheets[n],L=layout(ws);
   for(const a in ws){const f=a[0]!="!"&&ws[a].f;if(!f)continue;const g=shorter(f)||fromCells(ws,L,a,f);if(g)out.push({n,a,g})}}
  return out}
@@ -166,7 +208,7 @@ function longSums(){const out=[];for(const n of source.wb.SheetNames){const ws=s
 function offer(id,list,title,yes,no){const box=$(id);box.textContent="";box.hidden=!list.length;if(box.hidden)return;
  el("b",list.length+" "+title,box);el("div","Example: "+list[0].n+" "+list[0].a+"  =  "+list[0].g,box).style.wordBreak="break-all";
  const bar=el("div","",box);bar.className="bar";
- el("button",yes,bar).onclick=()=>{list.forEach(x=>{source.wb.Sheets[x.n][x.a].f=x.g;source.changed.add(x.n+"!"+x.a)});box.hidden=true;show(sheet);useRegions(findRegions(source.wb));ask();$("msg").textContent="Done. Press Download Excel when ready."};
+ el("button",yes,bar).onclick=()=>{list.forEach(x=>{source.wb.Sheets[x.n][x.a].f=x.g;source.changed.add(x.n+"!"+x.a)});box.hidden=true;useRegions(findRegions(source.wb));update();ask();$("msg").textContent="Done. Press Download Excel when ready."};
  el("button",no,bar).onclick=()=>box.hidden=true}
 function askLookup(){offer("vl",source?vlookups():[],"VLOOKUP formulas found. Replace with INDEX MATCH?","Replace","Keep VLOOKUP");
  offer("sm",source?longSums():[],"long region formulas found. Simplify?","Simplify","Keep long form")}
@@ -226,14 +268,14 @@ $("f").onchange=async e=>{const file=e.target.files[0];if(!file)return;
   try{source.look=new ExcelJS.Workbook();await source.look.xlsx.load(buf.slice(0));source.theme=themeColours(source.look)}catch(x){source.look=null;source.theme=[]}
   useRegions(findRegions(wb));
   $("tabs").textContent="";wb.SheetNames.forEach(n=>{el("button",n,$("tabs")).onclick=()=>show(n)});
-  show(wb.SheetNames[0]);$("orig").hidden=false;ask();askLookup();
+  show(wb.SheetNames[0]);$("orig").hidden=false;ask();askLookup();check();
   $("msg").textContent=wb.SheetNames.length+" sheets loaded"+(Object.keys(R).length?"":" · no region formulas found")
   if(!newBranches().length)savePage()
  }catch(err){$("msg").textContent="Could not read file: "+err.message}
  e.target.value=""};
 /* write one formula into a cell, keeping its style */
-function setFormula(text,col,row,f){const ref=col+row,cell=new RegExp('<c r="'+ref+'"([^>]*?)(/>|>[\\s\\S]*?</c>)');
- const make=attr=>'<c r="'+ref+'"'+attr.replace(/\s+t="[^"]*"/,"")+"><f>"+xml(f)+"</f></c>";
+function setFormula(text,col,row,f,v){const ref=col+row,cell=new RegExp('<c r="'+ref+'"([^>]*?)(/>|>[\\s\\S]*?</c>)');
+ const make=attr=>'<c r="'+ref+'"'+attr.replace(/\s+t="[^"]*"/,"")+"><f>"+xml(f)+"</f>"+(v===undefined?"":"<v>"+v+"</v>")+"</c>";
  if(cell.test(text))return text.replace(cell,(m,attr)=>make(attr));
  return text.replace(new RegExp('(<row r="'+row+'"[^>]*[^/]>)([\\s\\S]*?)(</row>)'),(m,a,inner,z)=>{
   const next=[...inner.matchAll(/<c r="([A-Z]+)/g)].find(x=>x[1].length>col.length||(x[1].length==col.length&&x[1]>col));
@@ -246,25 +288,16 @@ function addLookups(text,ws){const L=layout(ws);if(!L)return text;
   for(let r=L.first;r<=L.last;r++){const x=ws[col+r];if(x&&(x.f||String(x.v??"")!==""))continue;
    text=setFormula(text,col,r,tpl.f.replace(new RegExp("(MATCH\\(\\$?[A-Z]+\\$?)"+tpl.r+"(?!\\d)","gi"),"$1"+r))}}
  return text}
-async function updateOriginal(){const zip=await JSZip.loadAsync(source.buf),parse=async f=>new DOMParser().parseFromString(await zip.file(f).async("string"),"application/xml");
+async function updateOriginal(){apply();const zip=await JSZip.loadAsync(source.buf),parse=async f=>new DOMParser().parseFromString(await zip.file(f).async("string"),"application/xml");
  const rels={};for(const r of (await parse("xl/_rels/workbook.xml.rels")).getElementsByTagName("Relationship"))rels[r.getAttribute("Id")]=r.getAttribute("Target");
  for(const sh of (await parse("xl/workbook.xml")).getElementsByTagName("sheet")){
   const t=rels[sh.getAttribute("r:id")],path=t[0]=="/"?t.slice(1):"xl/"+t,ws=source.wb.Sheets[sh.getAttribute("name")],L=layout(ws);
   let text=await zip.file(path).async("string");
-  for(const a in ws){const f=a[0]!="!"&&ws[a].f;if(!f||!(/SUMIF/i.test(f)||source.changed.has(sh.getAttribute("name")+"!"+a)))continue;
-   const c=XLSX.utils.decode_cell(a);text=setFormula(text,XLSX.utils.encode_col(c.c),c.r+1,f)}
-  text=text.replace(/<f>([^<]*)<\/f>/g,(all,body)=>{let f=unxml(body);const before=f;
-   const t=terms(f),c=t&&(t.length>1||!f.includes("{"))?t[t.length-1]:null;
-   if(c){const have=t.flatMap(x=>x.names).map(nk);let best=null,score=0;for(const k in R){const n=R[k].filter(b=>have.includes(nk(b))).length;if(n>score){best=k;score=n}}
-    const end=L?L.last:0,grow=x=>x.replace(/\$([A-Z]+)\$(\d+):\$\1\$(\d+)/g,(m,l,a,z)=>"$"+l+"$"+a+":$"+l+"$"+Math.max(+z,end));
-    const more=best?R[best].filter(b=>!have.includes(nk(b))):[];
-    if(more.length)f=grow(f)+more.map(b=>"+SUMIF("+grow(c.range)+',"'+b.replace(/"/g,'""')+'",'+grow(c.sum)+")").join("")}
-   else if(/SUMIF/i.test(f)){f=f.replace(/\{([^}]*)\}/g,(m,inner)=>{const names=[...inner.matchAll(/"([^"]*)"/g)].map(x=>nk(x[1]));
-     let best=null,score=0;for(const k in R){const c=R[k].filter(b=>names.includes(nk(b))).length;if(c>score){best=k;score=c}}
-     return best?"{"+R[best].map(b=>'"'+b.replace(/"/g,'""')+'"').join(",")+"}":m});
-    if(L)f=f.replace(/\$([A-Z]+)\$(\d+):\$\1\$(\d+)/g,(m,c,a,z)=>"$"+c+"$"+a+":$"+c+"$"+Math.max(+z,L.last))}
-   else if(L)f=f.replace(/^SUM\(([A-Z]+)(\d+):\1(\d+)\)$/i,(m,c,a,z)=>+a==L.first?"SUM("+c+a+":"+c+Math.max(+z,L.last)+")":m);
-   return f===before?all:"<f>"+xml(f)+"</f>"});
+  const name=sh.getAttribute("name"),write=new Set([...source.changed].filter(k=>k.startsWith(name+"!")).map(k=>k.slice(name.length+1)));
+  const cells=[...text.matchAll(/<c r="([A-Z]+\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)];
+  for(const c of cells){const si=write.has(c[1])&&c[0].match(/<f [^>]*ref=[^>]*?si="(\d+)"|<f [^>]*si="(\d+)"[^>]*ref=/);
+   if(si){const id=si[1]??si[2];cells.forEach(o=>{if(new RegExp('<f [^>]*si="'+id+'"').test(o[0]))write.add(o[1])})}}
+  for(const a of write){const c=XLSX.utils.decode_cell(a);if(ws[a]?.f)text=setFormula(text,XLSX.utils.encode_col(c.c),c.r+1,ws[a].f,typeof ws[a].v=="number"?ws[a].v:undefined)}
   zip.file(path,addLookups(text,ws))}
  const book=await zip.file("xl/workbook.xml").async("string");
  zip.file("xl/workbook.xml",/fullCalcOnLoad/.test(book)?book:book.replace("<calcPr",'<calcPr fullCalcOnLoad="1"'));
