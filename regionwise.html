@@ -45,7 +45,7 @@ td.low{color:#e00000;font-weight:700}
 #msg{color:var(--mut);font-size:.85rem}
 </style></head><body><main>
 <h1>Group-wise Target vs Sales</h1>
-<p>1) Upload branch Excel → 2) pick Sales Qty or Sales Value → edit cells like Excel → download. Regions come from your region file (⚙ button).</p>
+<p>Upload branch Excel (⚙ button).</p>
 <div class="bar"><label class="btn" for="f">Choose Excel</label><input id="f" type="file" accept=".xlsx,.xls,.csv"><span id="msg"></span></div>
 <div id="opts" class="raise panel" hidden>
 <select id="mode" hidden><option value="qty">qty</option><option value="val">val</option></select>
@@ -63,7 +63,7 @@ td.low{color:#e00000;font-weight:700}
 <h2 id="rh" hidden>Report</h2><div class="grid" id="out"></div>
 </main>
 <button id="fab" title="Region file">⚙</button>
-<div id="rp" class="raise" hidden><b>Region mapping</b><p>Upload an Excel with Region in column A and SUMIF formulas like products.xlsx. Branch lists are read from the formulas.</p>
+<div id="rp" class="raise" hidden><b>Region mapping</b><p>Upload an Excel with Region.</p>
 <label class="btn" for="rf">Upload region file</label><input id="rf" type="file" accept=".xlsx,.xls"><div id="rl" style="margin-top:.6rem;font-size:.85rem"></div></div>
 <script>
 let R={};try{R=JSON.parse(localStorage.getItem("regions")||"{}")}catch(e){}
