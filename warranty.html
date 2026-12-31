@@ -278,7 +278,7 @@ const S={sales:null,warr:null,sales1:null,sales2:null,warr1:null,warr2:null,dual
 /* ── Region config ── */
 const REGION_MAP={
   'Tuticorin':['tuticorin-1','tuticorin-2','tuticorin1','tuticorin2','thiruchendur','thisayanvilai','eral','udankudi','udangudi'],
-  'Tirunelveli':['tirunelveli-1','tirunelveli1','valliyur','ambasamudram','anjugramam','kalakadu','kalakkadu'],
+  'Tirunelveli':['tirunelveli-1','tirunelveli1','tirunelveli-3','tirunelveli3','valliyur','ambasamudram','anjugramam','kalakadu','kalakkadu'],
   'NGR1':['nagercoil','marthandam','thuckalay','colachel','kulasekharam','kulasekaram','monday market','karungal'],
   'KVT1':['kovilpatti','ramnad','paramakudi','sayalkudi','villathikullam','vilathikulam','sattur','sankarankovil','sankarankoil','kayathar'],
   'TKS1':['thenkasi-1','thenkasi-2','tenkasi-1','tenkasi-2','thenkasi','tenkasi','surandai','puliyankudi','puliyangudi','sengottai','rajapalayam'],
@@ -297,7 +297,7 @@ const MASTER_BRANCHES=[
   'Nagercoil','Paramakudi','Puliyankudi-1','Rajapalayam','Ramnad','Ramnad-2',
   'Sankarankovil-1','Sattur-2','Sayalkudi-1','Sengottai-1','Sivakasi','Surandai-1',
   'Thenkasi','Thenkasi-2','Thiruchendur-1','Thisayanvilai-1','Thuckalay-1','Tirunelveli-1',
-  'Tuticorin-1','Tuticorin-2','Udankudi','Valliyur-1','Villathikullam','Virudhunagar','Virudhunagar-2'
+  'Tirunelveli1','Tirunelveli-3','Tirunelveli3','Tuticorin-1','Tuticorin-2','Udankudi','Valliyur-1','Villathikullam','Virudhunagar','Virudhunagar-2'
 ];
 function normBranchName(s){return String(s||'').trim().toLowerCase().replace(/\s+/g,' ').replace(/\s*-\s*/g,'-')}
 const MASTER_BRANCH_SET=new Set(MASTER_BRANCHES.map(normBranchName));
@@ -313,7 +313,8 @@ function getRegion(brName){
 
 /* ── Branch Tier config ── */
 const TIER_MAP={
-  'Tier1':['tuticorin1','tirunelveli','nagercoil','kovilpatti','thenkasi-2','thenkasi'],
+  'Tier1+':['tirunelveli1','tirunelveli3','tuticorin1'],
+  'Tier1':['nagercoil','kovilpatti','thenkasi-2','thenkasi'],
   'Tier2':['marthandam','tuticorin2','valliyur','sivakasi','rajapalayam','viruthunagar2','viruthunagar-2','virudhunagar2','virudhunagar-2','aruppukottai','aruppukottai-2','arupukottai','arupukottai-2','ramnad','ramnad-2'],
   'Tier3':['kalakadu','kalakkadu','thiruchendur','paramakudi','monday market','eral-2','karungal','kayathar','udankudi','udangudi','thisayanvilai','ambasamudram','puliyankudi-1','puliyankudi1','puliyangudi-1','anjugramam','kulasekharam','kulasekaram','villathikulam','vilathikulam','sattur-2','sattur2','sengottai-1','sengottai1','colachel','sankarankovil','sankarankoil','thuckalay','surandai','sayalkudi']
 };
@@ -328,7 +329,7 @@ function getTier(brName){
   });
   return best||'Tier3';
 }
-const TIER_ORDER=['Tier1','Tier2','Tier3'];
+const TIER_ORDER=['Tier1+','Tier1','Tier2','Tier3'];
 
 const ROLE_UI={
   sales:{d:'sd',l:'sl'},warr:{d:'wd',l:'wl'},
@@ -504,13 +505,16 @@ function getWarrCols(rows,label){
   return{hdr:e.hdr,emp:e.col,ew,br:detectBranchCol(rows,e.hdr,e.col)};
 }
 
+/* numbers typed as text ("1,25,000", "₹ 500") and names differing only by case/spaces */
+const num=v=>typeof v==='number'?v:(parseFloat(String(v==null?'':v).replace(/rs\.?|[₹,\s]/gi,''))||0);
+const empKey=n=>String(n).trim().replace(/\s+/g,' ').replace(/ ?- ?/g,'-').toUpperCase();
 const codeOf=emp=>{const m=emp.match(/^([A-Za-z]+\d+)-/);return m?m[1].toUpperCase():null};
 
 function extractSalesRows(rows,c){
   const out=[];
   for(let i=c.hdr+1;i<rows.length;i++){
     const r=rows[i]||[],emp=String(r[c.emp]==null?'':r[c.emp]).trim();if(!emp)continue;
-    const sp=parseFloat(r[c.sp])||0;
+    const sp=num(r[c.sp]);
     const gp=c.gp>=0?parsePctVal(r[c.gp]):null;
     const br=(c.br>=0&&r[c.br]!==undefined)?String(r[c.br]||'').trim():'';
     out.push({emp,sp,gp,br});
@@ -543,10 +547,11 @@ function sumWarrFiles(list){
     const c=getWarrCols(rows,label);
     for(let i=c.hdr+1;i<rows.length;i++){
       const r=rows[i]||[],n=String(r[c.emp]==null?'':r[c.emp]).trim();if(!n)continue;
-      wm[n]=(wm[n]||0)+(parseFloat(r[c.ew])||0);
+      const k=empKey(n);
+      wm[k]=(wm[k]||0)+num(r[c.ew]);
       if(c.br>=0){
         const b=String(r[c.br]==null?'':r[c.br]).trim();
-        if(b&&!bm[n])bm[n]=b;
+        if(b&&!bm[k])bm[k]=b;
       }
     }
   });
@@ -594,7 +599,7 @@ function doGenerate(){
 
     /* Branch column may exist in Sales file, Warranty file, or both.
        Sales file branch wins; Warranty file branch fills the gaps. */
-    salesRows.forEach(r=>{if(!r.br&&bm[r.emp])r.br=bm[r.emp]});
+    salesRows.forEach(r=>{if(!r.br&&bm[empKey(r.emp)])r.br=bm[empKey(r.emp)]});
 
     const withBr=salesRows.filter(r=>r.br).length;
     const useBrPrefixFallback=salesRows.length>0&&(withBr/salesRows.length)<=0.5;
@@ -609,6 +614,9 @@ function doGenerate(){
     }
 
     const data=[];
+    const seen={},ewUsed=new Set();
+    /* each employee's EW is counted only once, even with repeated sales rows */
+    const takeEw=emp=>{const k=empKey(emp);if(ewUsed.has(k))return 0;ewUsed.add(k);return wm[k]||0};
     const junkGp={};
     const junkTotals={};
     salesRows.forEach(r=>{
@@ -623,7 +631,7 @@ function doGenerate(){
       if(!br)return;
       const sp=r.sp,gp=r.gp;
       if(isJunkName(emp)){
-        const jew=wm[emp]!==undefined?wm[emp]:0;
+        const jew=takeEw(emp);
         if(!junkTotals[br])junkTotals[br]={sp:0,ew:0};
         junkTotals[br].sp+=sp;
         junkTotals[br].ew+=jew;
@@ -641,8 +649,13 @@ function doGenerate(){
           if(expectedBr&&expectedBr!==br)return;
         }
       }
-      const ew=wm[emp]!==undefined?wm[emp]:0;
-      data.push({emp,sp,br,ew,pct:sp>0?ew/sp:0,gp});
+      const id=empKey(emp)+'|'+br,d=seen[id];
+      if(d){
+        if(gp!==null){const w=d.gp===null?0:d.sp;d.gp=w+sp?((d.gp||0)*w+gp*sp)/(w+sp):gp}
+        d.sp+=sp;d.pct=d.sp>0?d.ew/d.sp:0;return;
+      }
+      const ew=takeEw(emp);
+      data.push(seen[id]={emp,sp,br,ew,pct:sp>0?ew/sp:0,gp});
     });
     if(!data.length){showErr('No data found. Check columns.');return}
     const branches={};
