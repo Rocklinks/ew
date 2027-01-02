@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Report Maker</title>
+<meta name="claude:search" content="Choose Sales Qty or Sales Value mode. Upload a branch sales Excel with Branch, Target, Sales and Group Property columns and get one sheet per group with achievement percentages, totals and region-wise summary. Red-header tables preview on page and export as a formatted Excel workbook with formulas.">
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+:root{--bg:#e6e9ef;--fg:#2b2f38;--mut:#6b7280;--red:#7b2cbf;--hi:#ffffff;--sh:#b8bec9;--card:#e6e9ef;--line:#cfd4dc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:light}
+.chips{display:flex;gap:.45rem;flex-wrap:wrap}.chip{padding:.4rem .8rem;border-radius:20px;font-size:.8rem;cursor:pointer;background:var(--bg);box-shadow:3px 3px 6px var(--sh),-3px -3px 6px var(--hi)}.chip.sel{color:#fff;background:var(--red);box-shadow:inset 2px 2px 5px #0003}.colrow{display:grid;grid-template-columns:5.5rem 1fr;gap:.6rem;align-items:center;margin:.4rem 0}
+[hidden]{display:none!important}
+.chip.alt{opacity:.6}.chip:hover{opacity:1}
+#hx{width:6rem;border:0;padding:.5rem .7rem;border-radius:10px;font-weight:700;font-family:monospace;color:var(--red);background:var(--bg);box-shadow:inset 3px 3px 6px var(--sh),inset -3px -3px 6px var(--hi);outline:none}
+#hx:focus{box-shadow:inset 3px 3px 6px var(--sh),inset -3px -3px 6px var(--hi),0 0 0 2px var(--red)}
+.rb{position:relative;width:38px;height:38px;border-radius:50%;cursor:pointer;background:conic-gradient(red,orange,yellow,lime,cyan,blue,violet,red);box-shadow:4px 4px 8px var(--sh),-4px -4px 8px var(--hi)}
+.rb #cp{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#cur{position:absolute;inset:11px;border-radius:50%;border:2px solid #fff;background:var(--red)}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font-family:"Segoe UI",Calibri,Arial,sans-serif}
+main{max-width:1000px;margin:auto;padding:1.4rem}
+h1{font-size:1.5rem;margin:.2rem 0;color:var(--red)}h2{font-size:1rem;margin:1.4rem 0 .6rem;color:var(--mut)}p{color:var(--mut);margin:.3rem 0 1.2rem}
+.raise{background:var(--bg);border-radius:18px;box-shadow:7px 7px 14px var(--sh),-7px -7px 14px var(--hi)}
+.inset{background:var(--bg);border-radius:14px;box-shadow:inset 4px 4px 8px var(--sh),inset -4px -4px 8px var(--hi)}
+.bar{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem}
+.panel{padding:1rem 1.2rem;margin-bottom:1.2rem}
+button,label.btn{background:var(--bg);color:var(--red);border:0;padding:.65rem 1.2rem;border-radius:12px;font-weight:700;cursor:pointer;box-shadow:5px 5px 10px var(--sh),-5px -5px 10px var(--hi)}
+button:active,label.btn:active{box-shadow:inset 3px 3px 6px var(--sh),inset -3px -3px 6px var(--hi)}
+button:disabled{opacity:.45}input[type=file]{display:none}
+select,input[type=number]{border:0;padding:.5rem .7rem;border-radius:10px;color:var(--fg);background:var(--bg);box-shadow:inset 3px 3px 6px var(--sh),inset -3px -3px 6px var(--hi)}
+.lbl{font-size:.85rem;color:var(--mut);display:flex;align-items:center;gap:.5rem}
+.tg{display:flex;align-items:center;gap:.5rem;font-size:.85rem;font-weight:600}
+.sw{width:52px;height:26px;border-radius:20px;position:relative;cursor:pointer;box-shadow:inset 3px 3px 6px var(--sh),inset -3px -3px 6px var(--hi)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--red);box-shadow:2px 2px 4px var(--sh);transition:left .2s}
+.sw.on::after{left:29px}.tg span.a{color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:1.4rem}
+.w{overflow-x:auto;padding:.8rem;background:var(--bg);border-radius:18px;box-shadow:7px 7px 14px var(--sh),-7px -7px 14px var(--hi)}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+td,th{border:1px solid var(--line);padding:4px 7px;text-align:center}
+th,.h td{background:var(--red);color:#fff;font-weight:700}
+.grid2{max-height:360px;overflow:auto;padding:.5rem;margin-bottom:1rem}
+.grid2 th{position:sticky;top:0}.grid2 td[contenteditable]:focus{outline:2px solid var(--red);background:var(--hi)}
+td.low{color:#e00000;font-weight:700}
+#fab{position:fixed;right:1.2rem;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;font-size:1.4rem;padding:0}
+#rp{position:fixed;right:1.2rem;bottom:calc(5.6rem + env(safe-area-inset-bottom,0px));width:min(340px,90vw);max-height:60vh;overflow:auto;padding:1rem}
+#msg{color:var(--mut);font-size:.85rem}
+</style></head><body><main>
+<h1>Report Maker</h1>
+<p>Upload branch Excel (Choose Excel). Region file: ⚙ button.</p>
+<div class="bar"><label class="btn" for="f">Choose Excel</label><input id="f" type="file" accept=".xlsx,.xls,.csv"><span id="msg"></span></div>
+<div id="opts" class="raise panel" hidden>
+<select id="mode" hidden><option value="qty">qty</option><option value="val">val</option></select>
+<select id="achm" hidden><option value="d">d</option><option value="c">c</option></select>
+<div class="bar">
+<div class="tg" id="mt" hidden><span>Sales Qty</span><div class="sw" data-for="mode"></div><span>Sales Value</span></div>
+<div class="tg"><span>ACH% d</span><div class="sw" data-for="achm"></div><span>Custom</span><input id="cv" type="number" step="0.01" placeholder="e.g. 15.05" hidden style="width:6.5rem"></div>
+<label class="lbl">Ach% decimals <select id="dp"><option>2</option><option>1</option><option>0</option></select></label>
+<div class="lbl">Color <label class="rb" title="Pick any color"><span id="cur"></span><input type="color" id="cp"></label><input id="hx" placeholder="#hex" maxlength="7"></div></div>
+<select id="tc" hidden></select><select id="sc" hidden></select>
+<div class="colrow" id="grow" hidden><span class="lbl">Groups</span><div class="chips" id="gchips"></div></div>
+<div class="bar" id="vrow" hidden style="margin:.6rem 0"><label class="lbl">Value format <select id="vf"><option value="1">Plain INR</option><option value="100000">Lakh (L)</option><option value="10000000">Crore (Cr)</option></select></label><label class="lbl">Value decimals <select id="vd"><option>2</option><option>1</option><option>0</option></select></label></div>
+<div class="colrow"><span class="lbl">Target col</span><div class="chips" id="tchips"></div></div>
+<div class="colrow"><span class="lbl">Sales col</span><div class="chips" id="schips"></div></div></div>
+<div id="src" hidden><div class="bar" style="justify-content:space-between;margin:1.4rem 0 .6rem"><h2 style="margin:0">Uploaded sheet (click a cell to edit)</h2><button id="dl" style="margin-left:auto">Download Report</button></div><div class="grid2 inset"><table id="gt"></table></div></div>
+<h2 id="rh" hidden>Report</h2><div class="grid" id="out"></div>
+</main>
+<button id="fab" title="Region file">⚙</button>
+<div id="rp" class="raise" hidden><b>Region mapping</b><p>Upload an Excel with SUMIF region formulas, or with Region and Branch columns.</p>
+<label class="btn" for="rf">Upload region file</label><input id="rf" type="file" accept=".xlsx,.xls,.csv"><div id="rl" style="margin-top:.6rem;font-size:.85rem"></div></div>
+<script>
+let R={};try{R=JSON.parse(localStorage.getItem("regions")||"{}")||{}}catch(e){}
+const nk=s=>String(s).toLowerCase().replace(/\s+/g,"");
+const num=v=>{if(typeof v==="number")return v;let s=String(v??"").trim().replace(/rs\.?|inr|₹|,|\s/gi,"");const neg=/^\(.*\)$/.test(s);const n=parseFloat(s.replace(/[^0-9.\-]/g,""))||0;return neg?-n:n};
+const ach=(s,t)=>t?s/t:0,pc=x=>(x*100).toFixed(+dp.value)+"%",fm=x=>{if(mode.value=="qty")return x.toLocaleString("en-IN",{maximumFractionDigits:0});const d=+vd.value;return(x/+vf.value).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d})+unit()};
+const unit=()=>({100000:" L",10000000:" Cr"}[vf.value]||"");
+const sel=new Set();
+function groupChips(names){for(const g of sel)if(!names.includes(g))sel.delete(g);grow.hidden=names.length<2;gchips.textContent="";
+ ["",...names].forEach(g=>{const c=document.createElement("span");c.className="chip"+((g?sel.has(g):!sel.size)?" sel":"");c.textContent=g||"All";
+  c.onclick=()=>{if(!g)sel.clear();else if(!sel.delete(g))sel.add(g);compute()};gchips.append(c)});}
+function xfmt(){if(mode.value=="qty")return"#,##0";const d=+vd.value?"."+"0".repeat(+vd.value):"";
+ return unit()?"#,##0"+d+'"'+unit()+'"':`[>=10000000]##\\,##\\,##\\,##0${d};[>=100000]##\\,##\\,##0${d};##,##0${d}`;}
+const has=(h,re)=>re.test(h.toLowerCase()),QTY=/qty|quantity|units?\b/,VAL=/value|price|amt|amount|\brs\b|₹|val/;
+let groups={},rows=[],heads=[],fname="sheet";
+try{localStorage.removeItem("sheet")}catch(e){}
+function showRegions(){const k=Object.keys(R);rl.textContent=k.length?"":"No region file loaded.";
+ k.forEach(r=>{const d=document.createElement("div");d.textContent=r+": "+R[r].join(", ");rl.append(d)});}
+fab.onclick=()=>rp.hidden=!rp.hidden;
+function readRegions(wb){const m={},add=(k,l)=>m[k]=[...new Set([...(m[k]||[]),...l])];
+ for(const n of wb.SheetNames){const ws=wb.Sheets[n];for(const a in ws){const c=ws[a];if(a[0]=="!"||!c.f||!/sumif/i.test(c.f))continue;
+  const nm=String(ws[XLSX.utils.encode_cell({r:XLSX.utils.decode_cell(a).r,c:0})]?.v??"").trim();if(!nm)continue;
+  const L=[...c.f.matchAll(/"([^"]+)"/g)].map(x=>x[1].replace(/~([~*?])/g,"$1").trim());if(L.length)add(nm,L);}}
+ if(!Object.keys(m).length)for(const n of wb.SheetNames)for(const r of XLSX.utils.sheet_to_json(wb.Sheets[n])){
+  const K=Object.keys(r),g=K.find(h=>has(h,/region/)),b=K.find(h=>has(h,/branch/));
+  if(g&&b)add(String(r[g]).trim(),[String(r[b]).trim()]);}
+ return m;}
+rf.onchange=async e=>{const file=e.target.files[0];if(!file)return;let m;
+ try{m=readRegions(XLSX.read(await file.arrayBuffer(),{cellFormula:true,sheetStubs:true}))}catch(x){rl.textContent="Could not read that file.";return}finally{e.target.value=""}
+ if(!Object.keys(m).length){rl.textContent="No SUMIF branch lists or Region/Branch columns found.";return}
+ const was={},now={};for(const k in R)R[k].forEach(b=>was[nk(b)]=k);for(const k in m)m[k].forEach(b=>now[nk(b)]=k);
+ const ch=[];for(const b in now){if(!was[b])ch.push("+ "+b+" → "+now[b]);else if(was[b]!=now[b])ch.push(b+": "+was[b]+" → "+now[b]);}
+ for(const b in was)if(!now[b])ch.push("− "+b+" removed");
+ const had=Object.keys(was).length;R=m;try{localStorage.setItem("regions",JSON.stringify(R))}catch(e){}
+ showRegions();const d=document.createElement("div");d.style.cssText="margin-bottom:.6rem;color:var(--red)";
+ d.textContent=had?"Changes: "+(ch.join("; ")||"none"):"Loaded "+Object.keys(m).length+" regions";rl.prepend(d);
+ if(!opts.hidden)compute();rp.hidden=true;msg.textContent=d.textContent+(opts.hidden?"":" · "+msg.textContent);};
+function cands(t){const q=mode.value=="qty",l=heads.filter(h=>t?has(h,/target|tgt/):has(h,/sale|sold/)&&!has(h,/target|tgt|group|branch/));
+ const pref=l.filter(h=>q?has(h,QTY):!has(h,QTY)),top=pref.length?pref:l;
+ if(!q)top.sort((a,b)=>has(b,VAL)-has(a,VAL));
+ return [...top,...heads.filter(h=>!top.includes(h)&&!has(h,/group|branch/))];}
+function guess(t){const q=mode.value=="qty",h=cands(t).find(h=>has(h,t?/target|tgt/:/sale|sold/));
+ return h&&!(q?has(h,VAL):has(h,QTY))?h:"";}
+function fill(sel,v){sel.textContent="";["",...heads].forEach(h=>sel.add(new Option(h||"— select —",h)));sel.value=v;}
+function chips(sel,box,t){box.textContent="";cands(t).forEach((h,i)=>{const c=document.createElement("span");
+ c.className="chip"+(sel.value==h?" sel":"")+(i&&!has(h,t?/target|tgt/:/sale|sold/)?" alt":"");c.textContent=h;c.title="Use "+h+(t?" as Target":" as Sales");
+ c.onclick=()=>{sel.value=h;chips(sel,box,t);compute()};box.append(c)});}
+function setCols(){fill(tc,guess(1));fill(sc,guess(0));chips(tc,tchips,1);chips(sc,schips,0);compute();}
+function grid(){gt.textContent="";const h=gt.insertRow();heads.forEach(x=>{const th=document.createElement("th");th.textContent=x;h.append(th)});
+ rows.forEach(r=>{const tr=gt.insertRow();heads.forEach(k=>{const td=tr.insertCell();td.contentEditable=true;td.textContent=r[k]??"";
+  td.onblur=()=>{const v=td.textContent.trim();if(v===String(r[k]??"").trim())return;const n=Number(v.replace(/,/g,""));r[k]=v!==""&&!isNaN(n)?n:v;compute();};
+  td.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();td.blur()}}})});src.hidden=false;}
+function load(){sel.clear();grid();const sh=heads.filter(h=>has(h,/sale|sold/)&&!has(h,/target|tgt|group|branch/)),q=sh.some(h=>has(h,QTY)),v=sh.some(h=>!has(h,QTY)&&(has(h,VAL)||/^\s*(total\s*)?sales?\s*$/i.test(h)));
+ mt.hidden=!(q&&v);mode.value=q?"qty":"val";opts.hidden=false;sync();setCols();msg.textContent=rows.length+" rows loaded · "+msg.textContent;}
+function sync(){document.querySelectorAll(".sw").forEach(w=>{const sel=document.getElementById(w.dataset.for),on=sel.selectedIndex==1;w.classList.toggle("on",on);
+ w.parentNode.querySelectorAll("span").forEach((x,i)=>x.classList.toggle("a",i==+on))});}
+document.querySelectorAll(".sw").forEach(w=>w.onclick=()=>{const sel=document.getElementById(w.dataset.for);
+ sel.selectedIndex=1-sel.selectedIndex;sync();sel.dispatchEvent(new Event("change"))});
+f.onchange=async e=>{const file=e.target.files[0];if(!file)return;
+ try{const wb=XLSX.read(await file.arrayBuffer()),ws=wb.Sheets[wb.SheetNames[0]];
+  const aoa=XLSX.utils.sheet_to_json(ws,{header:1,blankrows:true});
+  const at=aoa.findIndex(r=>r.some(c=>/branch/i.test(c))&&r.some(c=>/group/i.test(c)));
+  const range=XLSX.utils.decode_range(ws["!ref"]);if(at>0)range.s.r+=at;
+  const data=XLSX.utils.sheet_to_json(ws,{range,defval:""});if(!data.length)throw 0;
+  fname=file.name.replace(/\.\w+$/,"");rows=data;heads=Object.keys(data[0]);load();
+ }catch(x){msg.textContent="Could not read data from that file"}finally{e.target.value=""}};
+mode.onchange=setCols;dp.onchange=vf.onchange=vd.onchange=compute;
+const lowOn=()=>achm.value=="d"||cv.value!=="";
+const thr=d=>achm.value=="c"?num(cv.value)/100:ach(sum(d,"s"),sum(d,"t"));
+const sum=(a,k)=>a.reduce((n,x)=>n+x[k],0);
+achm.onchange=()=>{cv.hidden=achm.value!="c";compute()};cv.oninput=compute;
+function useClr(hex){hex=hex.trim().replace("#","").toUpperCase();if(!/^[0-9A-F]{6}$/.test(hex))return;
+ document.documentElement.style.setProperty("--red","#"+hex);cp.value="#"+hex;hx.value="#"+hex;try{localStorage.setItem("clr",hex)}catch(e){}}
+cp.oninput=()=>useClr(cp.value);hx.onchange=()=>useClr(hx.value);
+let c0;try{c0=localStorage.getItem("clr")}catch(e){}useClr(c0||"7B2CBF");
+function compute(){groups=Object.create(null);out.textContent="";vrow.hidden=mode.value!="val";
+ const gk=heads.find(h=>has(h,/group/)),bk=heads.find(h=>has(h,/branch/));
+ if(!gk||!bk||!tc.value||!sc.value){dl.disabled=true;rh.hidden=true;msg.textContent=!gk||!bk?"Branch / Group Property column not found":"Select Target and Sales columns";return;}
+ for(const r of rows){const g=String(r[gk]??"").trim(),b=String(r[bk]??"").trim();if(!g||!b)continue;(groups[g]??=[]).push({b,t:num(r[tc.value]),s:num(r[sc.value])});}
+ groupChips(Object.keys(groups));if(sel.size)for(const g in groups)if(!sel.has(g))delete groups[g];
+ for(const g in groups){groups[g].sort((x,y)=>ach(y.s,y.t)-ach(x.s,x.t)||x.b.localeCompare(y.b));
+  groups[g].reg=Object.entries(R).map(([k,list])=>{const K=list.map(nk),m=groups[g].filter(x=>K.includes(nk(x.b)));
+   return{k,list:[...new Set(m.map(x=>x.b))],t:sum(m,"t"),s:sum(m,"s")}}).sort((x,y)=>ach(y.s,y.t)-ach(x.s,x.t));}
+ render();const n=Object.keys(groups).length;dl.disabled=!n;rh.hidden=!n;
+ const all=Object.values(R).flat().map(nk),miss=[...new Set(Object.values(groups).flat().map(x=>x.b))].filter(b=>!all.includes(nk(b)));
+ msg.textContent=n+" groups · "+(mode.value=="qty"?"Qty":"Value")+(!Object.keys(R).length?" · No region file: Region section skipped (use ⚙)":miss.length?" · Not in any region: "+miss.join(", "):"");}
+function render(){for(const g in groups){const d=groups[g],T=sum(d,"t"),S=sum(d,"s");
+ const w=document.createElement("div");w.className="w";const tb=document.createElement("table");
+ const row=(cells,h)=>{const tr=tb.insertRow();if(h)tr.className="h";cells.forEach(c=>tr.insertCell().textContent=c);return tr};
+ row([g],1).cells[0].colSpan=4;row(["Branch","Target","Sales","Ach %"],1);
+ const lim=thr(d);d.forEach(x=>{const tr=row([x.b,fm(x.t),fm(x.s),pc(ach(x.s,x.t))]);if(lowOn()&&ach(x.s,x.t)<=lim+1e-12)tr.cells[3].className="low";});row(["Total",fm(T),fm(S),pc(ach(S,T))],1);
+ if(d.reg.length){row(["Region","Target","Sales","Ach %"],1);d.reg.forEach(x=>{const tr=row([x.k,fm(x.t),fm(x.s),pc(ach(x.s,x.t))]);if(lowOn()&&x.list.length&&ach(x.s,x.t)<=lim+1e-12)tr.cells[3].className="low";});
+  const rt=sum(d.reg,"t"),rs=sum(d.reg,"s");row(["Total",fm(rt),fm(rs),pc(ach(rs,rt))],1);}
+ w.append(tb);out.append(w);}}
+function build(){const wb=XLSX.utils.book_new(),used=new Set(["history"]);const th={style:"thin"},md={style:"medium"},clr=hx.value.slice(1);
+ const st=(c,h,fmt,lo)=>({font:{name:"Calibri",sz:11,bold:!!(h||lo),color:h?{rgb:"FFFFFF"}:lo?{rgb:"E00000"}:undefined},fill:h?{fgColor:{rgb:clr}}:undefined,
+  alignment:{horizontal:"center"},border:{left:c==0?md:th,right:c==3?md:th,top:th,bottom:th},numFmt:fmt});
+ for(const g in groups){const d=groups[g],ws={},last=d.length+2,T=sum(d,"t"),S=sum(d,"s"),lim=thr(d),k=mode.value=="val"?+vf.value:1;let r=0;
+  const F=(f,v)=>({f,v});
+  const put=(vals,h,lo)=>{vals.forEach((v,c)=>{const fmt=r>1&&c==3?["0%","0.0%","0.00%"][+dp.value]:r>1&&c>0?xfmt():undefined;
+   const cell=typeof v==="object"?{t:"n",f:v.f,v:v.v}:{t:typeof v==="number"?"n":"s",v};cell.s=st(c,h,fmt,lo&&c==3);
+   ws[XLSX.utils.encode_cell({r,c})]=cell});r++;};
+  const pct=(s,t)=>F(`IFERROR(C${r+1}/B${r+1},0)`,ach(s,t));
+  put([g,"","",""],1);put(["Branch","Target","Sales","Ach %"],1);
+  d.forEach(x=>put([x.b,x.t/k,x.s/k,pct(x.s,x.t)],0,lowOn()&&ach(x.s,x.t)<=lim+1e-12));
+  put(["Total",F(`SUM(B3:B${last})`,T/k),F(`SUM(C3:C${last})`,S/k),pct(S,T)],1);
+  if(d.reg.length){put(["Region","Target","Sales","Ach %"],1);const f0=r+1;
+   d.reg.forEach(x=>{const arr=x.list.map(b=>`"${b.replace(/[~*?]/g,"~$&").replace(/"/g,'""')}"`).join(",");
+    const f=col=>arr?`SUM(SUMIF($A$3:$A$${last},{${arr}},$${col}$3:$${col}$${last}))`:"0";
+    put([x.k,F(f("B"),x.t/k),F(f("C"),x.s/k),pct(x.s,x.t)],0,lowOn()&&x.list.length&&ach(x.s,x.t)<=lim+1e-12)});
+   const rt=sum(d.reg,"t"),rs=sum(d.reg,"s");put(["Total",F(`SUM(B${f0}:B${r})`,rt/k),F(`SUM(C${f0}:C${r})`,rs/k),pct(rs,rt)],1);}
+  ws["!ref"]=`A1:D${r}`;ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:3}}];ws["!cols"]=[{wch:28},{wch:16},{wch:16},{wch:12}];
+  const base=g.replace(/[\\\/?*\[\]:]/g,"-").replace(/^'|'$/g,"-").slice(0,31);let name=base,i=2;
+  while(used.has(name.toLowerCase())){const x=" ("+i++ +")";name=base.slice(0,31-x.length)+x}
+  used.add(name.toLowerCase());XLSX.utils.book_append_sheet(wb,ws,name);}
+ return XLSX.write(wb,{type:"array",bookType:"xlsx"});}
+async function saveFile(name,buf){try{const d=window.claude?.use?await window.claude.use("downloads").catch(()=>null):null;
+ if(!d){const u=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);msg.textContent="Downloaded "+name;return}
+ await d.save({filename:name,data:new Uint8Array(buf)});msg.textContent="Saved "+name}catch(e){msg.textContent="Save cancelled"}}
+dl.onclick=()=>{try{saveFile("products.xlsx",build())}catch(e){msg.textContent="Could not build the report: "+e.message}};
+showRegions();
+</script></body></html>
